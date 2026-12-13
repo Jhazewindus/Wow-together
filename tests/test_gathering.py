@@ -87,7 +87,7 @@ class GatheringRuleTests(unittest.TestCase):
         self.assertIn('GatherMate2_Data', herbs[1].source)
         self.assertIn('legacy, unconfirmed', herbs[1].source)
         pools = ns.GatheringFarmPoints('Fishing', 'Oily Blackmouth School', 1439)
-        self.assertEqual(len(pools), 31)
+        self.assertEqual(len(pools), 46)
         self.assertIn('GatherLite', pools[1].source)
         self.assertIn('GPL-3.0-or-later', pools[1].source)
 

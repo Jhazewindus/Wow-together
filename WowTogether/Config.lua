@@ -2,7 +2,7 @@ local addonName, ns = ...
 
 local defaults = {autoAccept = false, npcHints = true, nameplateHints = true, classQuests = true,
     dungeonPrompts = true, zonePrompts = true, trackerOpacity = 0.08,
-    trackerHeight = 350, circuitRadius = 0.16, circuitLimit = 6, mapLegend = true, routeArrow = true,
+    trackerHeight = 350, circuitRadius = 0.16, circuitLimit = 6, mapLegend = true, routeArrow = true, walkingPaths = true,
     currentQuestsFirst = true, nearbyPickups = true, fullRoute = false, routeAhead = 2, autoTurnIn = false,
     scanSkipped = false, distanceUnits = "yards", trackerAuto = true, autoSelectQuests = false,
     suggestFlights = true, autoFly = false, nearbyFlights = true, corpseArrow = true, npcMarker = "star", recordQuestData = true,
@@ -54,6 +54,7 @@ local sections = {
     {"navigation", "Arrow and display", {
         {"uiNext", "Use the new Hub beta", "Try the Play, Group and Browse layout. Turn it off to return to the current Hub."},
         {"routeArrow", "Show the guide window", "Show the current step, direction and guide controls."},
+        {"walkingPaths", "Follow walking paths (needs Polestar)", "With the Polestar addon installed, the arrow follows its real walking paths round cliffs and through gates. Loads Polestar's maps: tens of MB of memory."},
         {"guideOpaque", "Solid guide background", "Use a solid background for easier reading; turn off for a translucent panel."},
         {"guideGlance", "Glance mode", "Show one short line for the current step; click the step counter to switch."},
         {"guidePeek", "Preview the next guide step", "Show one muted next-step preview below the current instruction."},

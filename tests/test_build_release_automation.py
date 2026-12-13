@@ -55,6 +55,10 @@ class BuildAutomationTests(unittest.TestCase):
                 icons = {p for p in z.namelist() if p.startswith('WowTogether/Media/Icons/')}
                 self.assertEqual(len(icons), 21)  # Manifest plus twenty generated textures.
                 self.assertIn('WowTogether/Media/Icons/kill.tga', icons)
+                self.assertIn('WowTogether/THIRD-PARTY-NOTICES.md', z.namelist())
+                self.assertIn('WowTogether/THIRD_PARTY_NOTICES.md', z.namelist())
+                self.assertIn('WowTogether/third-party/polestar/LICENSE', z.namelist())
+                self.assertIn('WowTogether/third-party/polestar/LICENSE-DATA-Codex.txt', z.namelist())
         self.assertIn('## Version: @project-version@', (ROOT / 'WowTogether/WowTogether.toc').read_text())
 
     def test_build_stamps_fragment_version_and_notes_without_editing_repo_history(self):

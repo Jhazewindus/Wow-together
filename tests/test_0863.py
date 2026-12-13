@@ -83,8 +83,13 @@ class ContinueGuideTests(unittest.TestCase):
         c.ns.catalogue.detailSource = 'Synthetic detailed source'
         c.ns.catalogue.quests[901].prerequisitesRead = True
         c.ns.ContinueGuideAnyway()
-        self.assertEqual(c.ns.selectedRoute.pendingStop.id, 900)
-        self.assertIn('requirements', c.ns.routePaused)
+        # Quest 900's unknown pickup requirements keep it out of the route,
+        # while independent, verified quest 901 remains routable.
+        allowed, reason = c.ns.CatalogueAllowed(900, c.ns.profile, c.ns.self)
+        self.assertIsNone(allowed)
+        self.assertIn('requirements', reason)
+        self.assertNotIn(900, {s.id for s in c.ns.selectedRoute.stops.values()})
+        self.assertIn(901, {s.id for s in c.ns.selectedRoute.stops.values()})
         self.assertFalse(c.ns.CanContinueGuideAnyway())
         self.assertFalse(c.ns.CanAutoAcceptGuideQuest(900))
 

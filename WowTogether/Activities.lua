@@ -8,6 +8,9 @@ local function dungeonName(value)
 end
 
 function ns.DungeonGroups()
+    -- Quest data is corrected and added to the first time a quest is read; make sure that has
+    -- happened before the dungeons are counted up from the quest list.
+    if ns.CatalogueQuest then ns.CatalogueQuest(0) end
     if catalogue ~= ns.catalogue then
         catalogue, dungeons = ns.catalogue, {}
         local definitions = ns.dungeonData and ns.dungeonData.dungeons or {}
@@ -116,7 +119,14 @@ function ns.CrossMapDistance(a, b)
 end
 
 function ns.DungeonEntrance(group)
-    local recorded = ns.db.dungeonEntrances and ns.db.dungeonEntrances[group.key]
+    local _, build = ns.ReadPublic(GetBuildInfo)
+    if type(build) == "string" or type(build) == "number" then build = tostring(build) else build = "unknown" end
+    local byBuild = ns.db.dungeonEntrancesByBuild and ns.db.dungeonEntrancesByBuild[build]
+    local recorded = byBuild and byBuild[group.key]
+    if not ns.ValidTravelPoint(recorded) then
+        local legacy = ns.db.dungeonEntrances and ns.db.dungeonEntrances[group.key]
+        if ns.ValidTravelPoint(legacy) and (not legacy.build or tostring(legacy.build) == build) then recorded = legacy end
+    end
     if ns.ValidTravelPoint(recorded) then return recorded end
     local published = group.definition and group.definition.entrances or {}
     local maps = {[ns.profile and ns.profile.mapID or 0] = true}
@@ -161,7 +171,12 @@ function ns.RecordDungeonEntrance(group)
     local point = ns.PlayerPoint(ns.profile.mapID)
     if not point then ns.guideAction = "Your map position is unavailable."; ns.Refresh(); return end
     ns.db.dungeonEntrances = ns.db.dungeonEntrances or {}
-    point.name, point.source = group.name, "Player-recorded entrance"
+    local _, build = ns.ReadPublic(GetBuildInfo)
+    point.name, point.source, point.build = group.name, "Player-recorded entrance", tostring(build or "unknown")
+    ns.db.dungeonEntrancesByBuild = type(ns.db.dungeonEntrancesByBuild) == "table" and ns.db.dungeonEntrancesByBuild or {}
+    ns.db.dungeonEntrancesByBuild[point.build] = type(ns.db.dungeonEntrancesByBuild[point.build]) == "table"
+        and ns.db.dungeonEntrancesByBuild[point.build] or {}
+    ns.db.dungeonEntrancesByBuild[point.build][group.key] = point
     ns.db.dungeonEntrances[group.key] = point
     ns.activityRevision = (ns.activityRevision or 0) + 1
     ns.guideAction = "Recorded " .. group.name .. " entrance here. Stand outside the entrance when recording."

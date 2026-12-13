@@ -69,7 +69,7 @@ local function build(instance)
             items[#items + 1] = {kind = "require", status = status}
             for index, id in ipairs(status.chain or {}) do
                 local state = questState(id)
-                if status.state == "have" then state = "done" end
+                if status.state == "have" or (status.done and index <= status.done) then state = "done" end
                 items[#items + 1] = {kind = "step", id = id, index = index, state = state,
                     current = id == status.nextID and status.state ~= "have"}
             end
@@ -91,7 +91,14 @@ local function build(instance)
     local quests = {}
     for _, id in ipairs(instance.ids or {}) do
         if not listed[id] and ns.DungeonQuestRelevant(id) == true then
-            quests[#quests + 1] = {kind = "quest", id = id, state = questState(id), lead = ns.QuestLeadIn(id)}
+            local lead = ns.QuestLeadIn(id)
+            -- Positions this addon lacks are taken from QuestieDB when it is installed.
+            if ns.QuestieFillStart then
+                ns.QuestieFillStart(id)
+                if lead[1] then ns.QuestieFillStart(lead[1]) end
+            end
+            quests[#quests + 1] = {kind = "quest", id = id, state = questState(id), lead = lead,
+                party = ns.QuestiePartyLine and ns.QuestiePartyLine(id) or nil}
         end
     end
     local rank = {ready = 1, active = 2, open = 3, done = 4}
@@ -103,6 +110,17 @@ local function build(instance)
     if #quests > 0 then
         items[#items + 1] = {kind = "head", text = "QUESTS FOR A RUN"}
         for _, quest in ipairs(quests) do items[#items + 1] = quest end
+    elseif instance.group and ns.AttuneDungeonQuests then
+        -- No quest list of our own for this dungeon: show the one Attune keeps, if it is installed.
+        local fromAttune = ns.AttuneDungeonQuests(instance.group)
+        if #fromAttune > 0 then
+            items[#items + 1] = {kind = "head", text = "QUESTS, FROM ATTUNE"}
+            for _, id in ipairs(fromAttune) do
+                local row = ns.AttuneQuestRow(id)
+                items[#items + 1] = {kind = "step", id = id, state = row.state, title = row.title, place = row.place,
+                    borrowed = true, known = row.known}
+            end
+        end
     end
     local counts = {open = 0, active = 0, ready = 0, done = 0}
     for _, quest in ipairs(quests) do counts[quest.state] = counts[quest.state] + 1 end
@@ -184,7 +202,7 @@ local function draw(frame)
             row.line:SetPoint("TOPLEFT", 12, -27); row.line:SetWidth(width - 24)
             row.line:SetText(status.state == "open" and (entry.note or "")
                 or ((entry.everyone and "Everyone in the group needs it" or "One member of the group needs it")
-                    .. (entry.scope and (", for " .. entry.scope) or "") .. ". " .. (entry.drop or entry.note or "")))
+                    .. (entry.scope and (", for " .. entry.scope) or "") .. ". " .. (ns.InstanceAccessHow and ns.InstanceAccessHow(entry) or entry.drop or entry.note or "")))
             row.second:SetPoint("TOPLEFT", 12, -42); row.second:SetWidth(width - 24)
             row.second:SetText(entry.uncertain or "")
             row.second:SetTextColor(1, 0.6, 0.3)
@@ -194,18 +212,19 @@ local function draw(frame)
             row:SetHeight(STEP_HEIGHT)
             row.icon:Show(); row.icon:SetPoint("LEFT", 14, 0); row.icon:SetTexture(STATE_ICON[item.state])
             row.title:SetPoint("LEFT", 38, 0); row.title:SetWidth(width * 0.42)
-            row.title:SetText((item.index and (item.index .. ". ") or "") .. (quest and quest.title or ("Quest " .. item.id)))
+            row.title:SetText((item.index and (item.index .. ". ") or "") .. (item.title or quest and quest.title or ("Quest " .. item.id)))
             row.title:SetTextColor(unpack(item.state == "done" and muted or (item.current and gold or text)))
             local state = item.current and (item.state == "open" and "Next" or STATE_TEXT[item.state]) or STATE_TEXT[item.state]
             row.right:SetPoint("RIGHT", item.current and -96 or -12, 0); row.right:SetWidth(width * 0.42)
             row.right:SetText(item.state == "done" and "Done" or ((item.note and (item.note .. "  •  ") or "")
-                .. (state ~= "" and (state .. "  •  ") or "") .. (placeOf(item.id) or "")))
+                .. (state ~= "" and (state .. "  •  ") or "") .. (item.place or placeOf(item.id) or (ns.QuestStartNote and ns.QuestStartNote(item.id)) or "")))
             row.right:SetTextColor(unpack(item.state == "done" and colors().success or muted))
             if item.current then
                 row.go:Show(); row.go:SetPoint("RIGHT", -8, 0); row.go.caption:SetText("Show")
                 row.go:SetScript("OnClick", function() showQuest(item.id) end)
             end
-            row:SetScript("OnClick", function() showQuest(item.id) end)
+            -- A quest borrowed from Attune that this addon has no record of cannot be opened here.
+            if not item.borrowed or item.known then row:SetScript("OnClick", function() showQuest(item.id) end) end
             y = y + STEP_HEIGHT
         else
             local quest = ns.CatalogueQuest(item.id)
@@ -226,8 +245,14 @@ local function draw(frame)
                     .. (first and first.title or "a quest") .. (placeOf(item.lead[1]) and (" (" .. placeOf(item.lead[1]) .. ")") or ""))
                 row.line:SetTextColor(unpack(gold))
             else
-                row.line:SetText(placeOf(item.id) and ("Pick up from " .. placeOf(item.id)) or "Pickup location not known")
+                row.line:SetText(placeOf(item.id) and ("Pick up from " .. placeOf(item.id))
+                    or ns.QuestStartNote and ns.QuestStartNote(item.id) or "Pickup location not known")
                 row.line:SetTextColor(unpack(muted))
+            end
+            -- Who else in the group has it, as Questie has heard from them.
+            if item.party then
+                local shown = row.line:GetText() or ""
+                row.line:SetText((shown ~= "" and (shown .. "  •  ") or "") .. "Group: " .. item.party)
             end
             if item.state == "open" then
                 local target = item.lead[1] or item.id
@@ -321,6 +346,10 @@ function ns.ShowInstancePage(instance, note)
         frame.collect = ns.UIButton(frame, "Start quest route", 156, function() end, true); frame.collect:SetPoint("BOTTOMLEFT", 22, 18)
         frame.hint = ns.UILabel(frame, nil, 11, colors().muted); frame.hint:SetPoint("BOTTOMLEFT", 190, 24)
         frame.hint:SetWidth(WIDTH - 220); frame.hint:SetWordWrap(true)
+        -- The way in: where the door is, and a button that marks it on the game's map.
+        frame.door = ns.UIButton(frame, "Entrance on map", 132, function() end)
+        frame.door:SetHeight(22); frame.door:SetPoint("TOPRIGHT", -52, -44)
+        frame.door:Hide()
         if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "WowTogetherInstancePage") end
     end
     local frame = ns.instancePage
@@ -329,6 +358,24 @@ function ns.ShowInstancePage(instance, note)
         subtitle = group and ns.DungeonOverviewSummary(group) ~= "" and ns.DungeonOverviewSummary(group)
             or ("Level " .. tostring(instance.level or "?") .. (instance.where and (" • " .. instance.where) or "") .. (instance.note and (". " .. instance.note) or ""))}
     frame.instance.note = type(note) == "string" and note or nil
+    -- Where the door is: a dungeon's entrance, or a raid's.
+    local door
+    if group and type(ns.DungeonEntrance) == "function" then
+        local okay, point = pcall(ns.DungeonEntrance, group)
+        door = okay and point or nil
+    elseif not group and ns.RaidEntrance then
+        door = ns.RaidEntrance(instance)
+    end
+    frame.instance.door = ns.ValidTravelPoint(door) and door or nil
+    if frame.instance.door and not group then
+        frame.instance.subtitle = frame.instance.subtitle .. " Entrance: " .. (ns.PlaceText(frame.instance.door) or "known") .. "."
+    end
+    frame.door:SetShown(frame.instance.door ~= nil and ns.ShowEntranceOnMap ~= nil)
+    frame.door:SetScript("OnClick", function()
+        if ns.ShowEntranceOnMap and ns.ShowEntranceOnMap(frame.instance.door) and ns.Print then
+            ns.Print("Marked the entrance of " .. tostring(frame.instance.name) .. " on your map: " .. tostring(ns.PlaceText(frame.instance.door)) .. ".")
+        end
+    end)
     -- What the route button will do, worked out once when the page opens.
     if group and type(ns.DungeonGuide) == "function" then
         local okay, guide, why = pcall(ns.DungeonGuide, group)

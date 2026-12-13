@@ -30,9 +30,14 @@ local addonName, ns = ...
 -- Nothing here gathers, targets or travels for the player.
 
 local MINING, HERBALISM, SKINNING, FISHING = 186, 182, 393, 356
+-- The first four are the kinds this addon's own position records hold; the rest have
+-- positions only in the Polestar node data (NodePositions.lua).
 local FISHING_POOL_KINDS = {
     "Floating Debris", "Sagefish School", "Floating Wreckage", "Oily Blackmouth School",
+    "Firefin Snapper School", "Greater Sagefish School", "Stonescale Eel Swarm", "School of Deviate Fish",
+    "Oil Spill", "Patch of Elemental Water", "School of Fish",
 }
+ns.FISHING_POOL_KINDS = FISHING_POOL_KINDS
 ns.GATHERING_IDS = {MINING, HERBALISM, SKINNING, FISHING}
 -- How far above its requirement a node turns green.
 local GREEN = {[MINING] = 65, [HERBALISM] = 50}
@@ -329,16 +334,15 @@ function ns.GatheringFarmPoints(profession, nodeName, mapID)
     local result, fishingKind = {}, false
     for _, kind in ipairs(FISHING_POOL_KINDS) do if nodeName == kind then fishingKind = kind; break end end
     local records = ns.gatheringPositionData and ns.gatheringPositionData.records
-    local function addSeeded(kind)
-        local key = profession .. "|" .. kind .. "|" .. mapID
-        local seeded = records and records[key]
-        for _, point in ipairs(type(seeded) == "table" and seeded.points or {}) do
+    local function addPoints(points, near)
+        for _, point in ipairs(points) do
             if type(point) == "table" and point.mapID == mapID and ns.ValidTravelPoint(point)
                 and type(point.source) == "string" and #point.source <= 240 then
                 local duplicate = false
-                if profession == "Fishing" and not fishingKind then
+                if near or (profession == "Fishing" and not fishingKind) then
                     for _, existing in ipairs(result) do
-                        if existing.x == point.x and existing.y == point.y then duplicate = true; break end
+                        local dx, dy = existing.x - point.x, existing.y - point.y
+                        if (dx == 0 and dy == 0) or (near and dx * dx + dy * dy < near * near) then duplicate = true; break end
                     end
                 end
                 if not duplicate then
@@ -348,6 +352,17 @@ function ns.GatheringFarmPoints(profession, nodeName, mapID)
                     if #result >= 80 then return true end
                 end
             end
+        end
+        return false
+    end
+    local function addSeeded(kind)
+        local seeded = records and records[profession .. "|" .. kind .. "|" .. mapID]
+        if addPoints(type(seeded) == "table" and seeded.points or {}) then return true end
+        -- The Polestar node data knows more kinds and more zones. The two sets overlap, so
+        -- one of its points within half a percent of the map of a point already taken is
+        -- the same node and is left out.
+        if type(ns.NodePositionPoints) == "function" then
+            return addPoints(ns.NodePositionPoints(profession, kind, mapID), 0.005)
         end
         return false
     end

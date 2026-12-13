@@ -103,18 +103,39 @@ function ns.InstanceAccessStatus(entry)
         status.text = entry.kind .. ": " .. entry.title .. " • you have it"
         return status
     end
+    local how = ns.InstanceAccessHow and ns.InstanceAccessHow(entry) or entry.drop
+    status.how = how
     if not entry.chains then
         status.state = "drop"
-        status.text = entry.kind .. ": " .. entry.title .. " • not yet. " .. (entry.drop or "")
+        status.text = entry.kind .. ": " .. entry.title .. " • not yet. " .. (how or "")
         return status
     end
     local side = faction()
     local chain = side and entry.chains[side]
     if not chain then status.state = "unknown"; status.text = entry.kind .. ": " .. entry.title; return status end
-    local done, nextID = 0, nil
-    for _, id in ipairs(chain) do
-        if questDone(id) then done = done + 1 elseif not nextID then nextID = id end
+    -- A quest that hands the key over when it is picked up counts once it is in the log.
+    if entry.keep and ns.active and ns.active[entry.keep] ~= nil then
+        status.state = "have"
+        status.text = entry.kind .. ": " .. entry.title .. " • you have it while " .. (ns.QuestTitle(entry.keep) or "its quest") .. " stays in your log"
+        return status
     end
+    if entry.any then
+        -- Any one of these quests does it (Naxxramas: which one depends on standing).
+        local first
+        for _, id in ipairs(chain) do
+            if questDone(id) then
+                status.state, status.text = "have", entry.kind .. ": " .. entry.title .. " • done"
+                return status
+            end
+            if not first and (not ns.active or ns.active[id] == nil) then first = id end
+        end
+        chain = {first or chain[1]}
+    end
+    -- A step counts as done when a later one is: nobody gets a later quest of a chain without the
+    -- earlier ones, whatever a list says about a step added since (Forever's Blood and Thunder).
+    local done = 0
+    for index, id in ipairs(chain) do if questDone(id) then done = index end end
+    local nextID = chain[done + 1]
     status.total, status.done, status.nextID, status.chain = #chain, done, nextID, chain
     if done >= #chain then
         status.state = "have"
@@ -134,8 +155,13 @@ end
 
 -- Everything an instance needs, with the character's progress.
 function ns.InstanceAccess(key)
+    if ns.AttuneSync then ns.AttuneSync() end
     local list = {}
-    for _, entry in ipairs(ns.instanceAccess[key] or {}) do list[#list + 1] = ns.InstanceAccessStatus(entry) end
+    local side = faction()
+    for _, entry in ipairs(ns.instanceAccess[key] or {}) do
+        -- The other faction's version of a key (Krol'dok's, Scholomance's) is not this character's.
+        if not entry.side or not side or entry.side == side then list[#list + 1] = ns.InstanceAccessStatus(entry) end
+    end
     return list
 end
 
@@ -207,9 +233,10 @@ function ns.InstanceAccessTooltip(tooltip, key)
             elseif status.total then
                 tooltip:AddLine(status.done .. " of " .. status.total .. " steps done."
                     .. (status.nextTitle and (" Next: " .. status.nextTitle .. (status.inLog and " (in your log)" or "") .. ".") or ""), 1, 1, 1, true)
-            elseif entry.drop then
-                tooltip:AddLine(entry.drop, 1, 1, 1, true)
+            elseif status.how then
+                tooltip:AddLine(status.how, 1, 1, 1, true)
             end
+            if status.total and status.how and status.state ~= "have" then tooltip:AddLine(status.how, 1, 1, 1, true) end
             if entry.note then tooltip:AddLine(entry.note, 0.68, 0.71, 0.75, true) end
             if entry.uncertain then tooltip:AddLine(entry.uncertain, 1, 0.6, 0.3, true) end
         end
@@ -241,7 +268,7 @@ function ns.InstanceAccessHelp(key)
             elseif status.total then
                 lines[#lines + 1] = status.done .. " of " .. status.total .. " steps done."
                     .. (status.nextTitle and (" Next: " .. status.nextTitle .. (status.inLog and " (in your log)" or "") .. ".") or "")
-            elseif entry.drop then lines[#lines + 1] = entry.drop end
+            elseif status.how then lines[#lines + 1] = status.how end
             if entry.note then lines[#lines + 1] = entry.note end
             if entry.uncertain then lines[#lines + 1] = entry.uncertain end
         end

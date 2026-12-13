@@ -16,7 +16,7 @@ class RouteGeometryCacheTests(unittest.TestCase):
 
         fingerprint = digest("|".join(":".join(str(stop[key]) for key in
             ("id", "kind", "mapID", "x", "y", "guideStep")) for stop in guide.fixedPlan.values()))
-        self.assertEqual(fingerprint, "bc436338f5f35d5a26a8076e0f7a42993ee973d890ab7adca5d0388126737664")
+        self.assertEqual(fingerprint, "23e340b303d82134d078f3a66cddfcb2d34fc7a38b8d8c2df1a80aed13e469b5")
         planned_quests = [int(stop['id']) for stop in guide.fixedPlan.values() if stop['kind'] == 'q']
         self.assertIn(98430, planned_quests)  # Questie now supplies its Mulgore starter.
 

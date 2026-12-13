@@ -24,17 +24,17 @@ class ProgressTests(unittest.TestCase):
     def test_a_chain_reports_the_step_and_what_comes_next(self):
         c = character(completed=(4903, 4941, 4974), quests=(6566,))
         status = first(c, 'onyxias-lair')
-        self.assertEqual((status.state, status.done, status.total), ('progress', 3, 14))
+        self.assertEqual((status.state, status.done, status.total), ('progress', 4, 15))   # Blood and Thunder counts: later steps are done.
         self.assertEqual(status.nextTitle, 'What the Wind Carries')
         self.assertTrue(status.inLog)
-        self.assertEqual(status.text, 'Attunement: Drakefire Amulet • step 4 of 14 • next: What the Wind Carries')
+        self.assertEqual(status.text, 'Attunement: Drakefire Amulet • step 5 of 15 • next: What the Wind Carries')
 
     def test_each_faction_has_its_own_chain(self):
         horde = first(character('Horde'), 'onyxias-lair')
         alliance = first(character('Alliance'), 'onyxias-lair')
-        self.assertEqual((horde.total, horde.nextTitle), (14, "Warlord's Command"))
+        self.assertEqual((horde.total, horde.nextTitle), (15, 'Blood and Thunder'))     # Forever put it before Warlord's Command.
         self.assertEqual((alliance.total, alliance.nextTitle), (16, 'Dragonkin Menace'))
-        self.assertEqual(horde.text, "Attunement: Drakefire Amulet • not started, 14 steps • next: Warlord's Command")
+        self.assertEqual(horde.text, "Attunement: Drakefire Amulet • not started, 15 steps • next: Blood and Thunder")
 
     def test_every_step_of_every_chain_is_a_quest_the_catalogue_knows_for_that_faction(self):
         c = character()
@@ -72,7 +72,7 @@ class ProgressTests(unittest.TestCase):
         c = character()
         status = first(c, 'stratholme')
         self.assertEqual(status.state, 'drop')
-        self.assertIn('Drops from Magistrate Barthilas', status.text)
+        self.assertIn('drops from Magistrate Barthilas, inside Stratholme', status.text)
         self.assertEqual(first(character(items=(12382,)), 'stratholme').state, 'have')
 
     def test_the_new_raids_need_nothing_and_an_unsure_requirement_says_so(self):
@@ -121,8 +121,8 @@ class ViewTests(unittest.TestCase):
         self.assertTrue(ns.ui.instanceSwitch.raids.primary)
         self.assertFalse(ns.ui.instanceSwitch.dungeons.primary)
         shown = self.cards(c)
-        self.assertEqual([title for _, title, _ in shown], ["Onyxia's Lair", 'The Barrow Deeps', 'Hyjal Summit'])
-        self.assertIn('Attunement: Drakefire Amulet • step 4 of 14', shown[0][2])
+        self.assertEqual([title for _, title, _ in shown], ["Onyxia's Lair", 'The Barrow Deeps', 'Hyjal Summit', "Ahn'Qiraj Temple", 'Blackwing Lair', 'Molten Core', 'Naxxramas', "Ruins of Ahn'Qiraj", "Zul'Gurub"])
+        self.assertIn('Attunement: Drakefire Amulet • step 5 of 15', shown[0][2])
         self.assertIn('No attunement', shown[1][2])
 
     def test_the_switch_is_only_on_the_instances_view(self):
@@ -135,7 +135,7 @@ class ViewTests(unittest.TestCase):
         c = character(completed=(838, 964)); ns = c.ns
         self.open(c)
         scholomance = next(reason for _, title, reason in self.cards(c) if title == 'Scholomance')
-        self.assertIn('Key: Skeleton Key • step 3 of 6', scholomance)
+        self.assertIn('Key: Skeleton Key • step 5 of 8', scholomance)                # Two quests lead in; having done the third and fourth, they are done.
 
     def test_a_raid_with_steps_left_offers_the_next_one_and_a_raid_without_offers_nothing(self):
         c = character(); ns = c.ns
@@ -146,7 +146,7 @@ class ViewTests(unittest.TestCase):
         onyxia = next(card for card in cards if card.title.text == "Onyxia's Lair")
         self.assertEqual(onyxia.detailsButton.caption.text, 'Next step')
         onyxia.detailsButton.OnClick(onyxia.detailsButton)
-        self.assertEqual(c.lua.globals().shownQuest, 4903)                          # Warlord's Command.
+        self.assertEqual(c.lua.globals().shownQuest, 98325)                         # Blood and Thunder.
         hyjal = next(card for card in cards if card.title.text == 'Hyjal Summit')
         self.assertFalse(hyjal.detailsButton.IsShown(hyjal.detailsButton))
 
@@ -178,19 +178,19 @@ class InstancePageTests(unittest.TestCase):
         titles = self.titles(frame)
         self.assertEqual(titles[0], 'GETTING IN')
         self.assertEqual(titles[1], 'Drakefire Amulet')
-        self.assertEqual(titles[2:6], ["1. Warlord's Command", "2. Eitrigg's Wisdom", '3. For The Horde!', '4. What the Wind Carries'])
-        self.assertEqual(len(titles), 2 + 14)
+        self.assertEqual(titles[2:7], ['1. Blood and Thunder', "2. Warlord's Command", "3. Eitrigg's Wisdom", '4. For The Horde!', '5. What the Wind Carries'])
+        self.assertEqual(len(titles), 2 + 15)
         rows = self.rows(frame)
-        self.assertEqual(rows[1].right.text, '3 of 14 steps')
+        self.assertEqual(rows[1].right.text, '4 of 15 steps')
         self.assertEqual(rows[2].right.text, 'Done')
-        self.assertTrue(rows[5].go.IsShown(rows[5].go))                             # Only the current step has a button.
-        self.assertFalse(rows[6].go.IsShown(rows[6].go))
+        self.assertTrue(rows[6].go.IsShown(rows[6].go))                             # Only the current step has a button.
+        self.assertFalse(rows[7].go.IsShown(rows[7].go))
         self.assertEqual(frame.collect.caption.text, 'Start attunement route')      # A raid has no quest route, but its attunement has one.
 
     def test_the_current_step_opens_its_quest(self):
         c, frame = self.page('onyxias-lair', completed=(4903,))
         c.lua.execute('local ns = ...; opened = nil; ns.ShowQuestDetails = function(id) opened = id end', c.ns)
-        current = self.rows(frame)[3]
+        current = self.rows(frame)[4]                                               # Blood and Thunder counts as done: the next one is.
         current.go.OnClick(current.go)
         self.assertEqual(c.lua.globals().opened, 4941)
 
@@ -214,7 +214,7 @@ class InstancePageTests(unittest.TestCase):
     def test_a_quest_at_the_end_of_a_chain_says_what_comes_first(self):
         c = character(); ns = c.ns
         lead = list(ns.QuestLeadIn(6602).values())                                  # Blood of the Black Dragon Champion.
-        self.assertEqual(lead[0], 4903)                                             # It starts with Warlord's Command...
+        self.assertEqual(lead[:2], [98325, 4903])                                   # It starts with Blood and Thunder, then Warlord's Command...
         self.assertEqual(lead[-1], 6601)                                            # ...and Ascension... comes just before.
         done = character(completed=(4903, 4941, 4974, 6566, 6567, 6568, 6569, 6570, 6582, 6583, 6584, 6585))
         self.assertEqual(list(done.ns.QuestLeadIn(6602).values()), [6601])          # Finished steps are not counted.

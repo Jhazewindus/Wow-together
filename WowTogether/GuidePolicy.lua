@@ -2,6 +2,7 @@ local addonName, ns = ...
 
 local cachedBaselineSignature, cachedBaseline
 local keptLowValue = {}
+local sharedZoneFinishingKey, sharedZoneFinishingValue
 
 function ns.KeepLowValueQuest(id)
     if not ns.GuideInteger(id) or id <= 0 then return false end
@@ -333,6 +334,13 @@ function ns.GuideZoneFinishing(guide, profile, projection, query)
             tostring(state and state.xpMax), tostring(ns.GuideEfficiencyMode(guide))}, ":")
         local cached = cache.zoneFinishing[cacheKey]
         if cached ~= nil then return cached end
+        local sharedKey = table.concat({cacheKey, tostring(guide), tostring(ns.catalogue),
+            tostring(profile.faction), tostring(profile.classID or profile.class)}, ":")
+        if sharedZoneFinishingKey == sharedKey then
+            cache.zoneFinishing[cacheKey] = sharedZoneFinishingValue
+            return sharedZoneFinishingValue
+        end
+        query.sharedZoneFinishingKey = sharedKey
     end
     local result = false
     if ns.Option("xpModel") then
@@ -343,6 +351,7 @@ function ns.GuideZoneFinishing(guide, profile, projection, query)
     end
     if cache then
         cache.zoneFinishing[cacheKey] = result
+        sharedZoneFinishingKey, sharedZoneFinishingValue = query.sharedZoneFinishingKey, result
         if ns.policyMetrics then ns.policyMetrics.zoneFinishingCalls = (ns.policyMetrics.zoneFinishingCalls or 0) + 1 end
     end
     return result
@@ -416,9 +425,79 @@ end
 -- Work already done is still handed in: a quest whose objectives are
 -- complete, or nearly so, is not held back. How many levels above is the
 -- player's setting (two by default, the same line the leveling path draws).
+-- The player's own decision to do a guide's higher-level quests anyway.
+--
+-- Two rules hold quests back for level: QuestTooHard (more than the chosen
+-- number of levels above the character) and the range limit in
+-- levelingValue (more than three above). Both are right as defaults and
+-- both are wrong as the last word. In Riverglades the zone's closing chain
+-- is level 40 and 41 with a required level of 36: at 36 every quest left in
+-- the zone was held back, the guide stopped on "Finish The Purple Ones
+-- first", and the strip below it said to stay in the zone to level 37.8.
+-- Nothing told the player why, or let them go on.
+--
+-- So the player can allow them, per guide and per character. It lifts both
+-- level rules for the quests of that guide and nothing else: required
+-- level, prerequisites, elite and skip rules all still apply.
+local function guideRecordSet(guide)
+    if guide.hardSet and guide.hardSetCount == #(guide.records or {}) then return guide.hardSet end
+    local set = {}
+    for _, record in ipairs(guide.records or {}) do set[record.id] = true end
+    guide.hardSet, guide.hardSetCount = set, #(guide.records or {})
+    return set
+end
+
+function ns.HardQuestsAllowed(id)
+    local guide = ns.routeSelection
+    local chosen = ns.char and ns.char.hardGuides
+    if type(guide) ~= "table" or type(guide.key) ~= "string" or type(chosen) ~= "table" or chosen[guide.key] ~= true then return false end
+    return guideRecordSet(guide)[id] == true
+end
+
+-- How many of a guide's unfinished quests are being held back for their
+-- level alone, and the lowest and highest of those levels.
+function ns.HardQuestsHeldBack(guide)
+    guide = guide or ns.routeSelection
+    local level = ns.profile and ns.profile.level
+    if type(guide) ~= "table" or not ns.GuideInteger(level) then return 0 end
+    local chosen = ns.char and ns.char.hardGuides
+    if type(chosen) == "table" and chosen[guide.key] == true then return 0 end
+    local above = tonumber(ns.Option and ns.Option("questLevelsAbove")) or 2
+    if ns.Option and ns.Option("questLevelsAbove") == "any" then above = 3 end
+    local limit = math.min(above, 3)
+    local count, lowest, highest = 0, nil, nil
+    for _, record in ipairs(guide.records or {}) do
+        local quest = ns.CatalogueQuest(record.id)
+        if quest and ns.GuideInteger(quest.level) and quest.level > level + limit
+            and (quest.minLevel or 0) <= level
+            and ns.Completed(record.id) ~= true and not ns.GuideQuestSkipped(record.id)
+            and ns.CatalogueIdentityAllowed(record.id, ns.profile) ~= false then
+            count = count + 1
+            lowest = math.min(lowest or quest.level, quest.level)
+            highest = math.max(highest or quest.level, quest.level)
+        end
+    end
+    return count, lowest, highest
+end
+
+function ns.AllowHardQuests(guide, allow)
+    guide = guide or ns.routeSelection
+    if type(guide) ~= "table" or type(guide.key) ~= "string" or not ns.char then return false end
+    ns.char.hardGuides = type(ns.char.hardGuides) == "table" and ns.char.hardGuides or {}
+    ns.char.hardGuides[guide.key] = allow ~= false and true or nil
+    -- Work the guide out again with the new rule.
+    if ns.routeSelection == guide and ns.ActivateRoute then ns.ActivateRoute(guide) end
+    if ns.Refresh then ns.Refresh() end
+    return true
+end
+
 function ns.QuestTooHard(id, level)
     local quest = ns.CatalogueQuest(id)
     if not quest or not ns.GuideInteger(quest.level) or not ns.GuideInteger(level) then return false end
+    if ns.HardQuestsAllowed(id) then return false end
+    -- A quest that only has to be handed in is not a fight at all. (A quest with no objectives,
+    -- such as "report to...", has no progress to measure, so the test below never saw it as done.)
+    if ns.active and ns.active[id] ~= nil and ns.readyToTurnIn and ns.readyToTurnIn[id] == true then return false end
     local setting = ns.Option and ns.Option("questLevelsAbove")
     if setting == "any" then return false end
     local above = tonumber(setting) or 2
@@ -479,7 +558,11 @@ local function levelingValue(id, query)
     -- Keep the normal level/identity/prerequisite gates and explicit skips.
     local value = quest.level or 0
     if value == 0 then return true end
-    if value > level + 3 then return false, "Above the lowest player's level range." end
+    -- Handing in a finished quest is never too hard, whatever its level.
+    if ns.active and ns.active[id] ~= nil and ns.readyToTurnIn and ns.readyToTurnIn[id] == true then
+        return true, "Turn in this ready quest."
+    end
+    if value > level + 3 and not ns.HardQuestsAllowed(id) then return false, "Above the lowest player's level range." end
     if ns.IsClassQuest(id) then return true, "Class progression." end
     if value >= preferredFloor(level) then return true end
     local activeGuide = query and query.guide or ns.routeSelection

@@ -319,13 +319,22 @@ local function simulate(cooperative, start, limit)
         end
         for _, batch in ipairs(BATCHES) do
             if best then break end
-            local bestScore
+            local bestScore, bestHome, bestHomeScore
             for _, offer in ipairs(offers) do
                 if offer.count >= batch then
-                    local score = offer.total * (offer.zone.continent and offer.zone.continent == continent and SAME_CONTINENT or 1)
+                    local home = offer.zone.continent and offer.zone.continent == continent
+                    local score = offer.total * (home and SAME_CONTINENT or 1)
                         * (1 + IN_LOG * math.min(4, offer.held))
                     if not bestScore or score > bestScore then best, bestScore = offer, score end
+                    if home and (not bestHomeScore or score > bestHomeScore) then bestHome, bestHomeScore = offer, score end
                 end
+            end
+            -- The very first zone: crossing to the other continent before doing anything is a cost
+            -- the scores do not count, so a zone on this continent wins unless the other is worth
+            -- twice as much. (With more quests placed on the map, Thousand Needles began to outscore
+            -- everything near a level-32 character standing in Arathi.)
+            if best and bestHome and best ~= bestHome and #steps == 0 and bestHomeScore >= bestScore * 0.5 then
+                best = bestHome
             end
         end
         if not best then break end
@@ -940,6 +949,28 @@ function ns.CreateLevelingPathStrip(frame)
     end)
     strip.clean:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     strip.clean:Hide()
+    -- "Do them anyway": shown when what is left in this guide is held back only for its level.
+    strip.hard = CreateFrame("Button", nil, strip)
+    strip.hard:SetSize(110, 18); strip.hard:SetPoint("RIGHT", -8, 0)
+    strip.hard.caption = ns.UILabel(strip.hard, nil, 11, colors.gold)
+    strip.hard.caption:SetPoint("RIGHT", 0, 0); strip.hard.caption:SetJustifyH("RIGHT"); strip.hard.caption:SetWordWrap(false)
+    strip.hard.caption:SetText("Do them anyway")
+    strip.hard:SetScript("OnClick", function()
+        local guide = ns.routeSelection
+        if ns.AllowHardQuests and ns.AllowHardQuests(guide, true) and ns.Print then
+            ns.Print("The higher-level quests in this guide are now included. They may be a hard fight at your level.")
+        end
+    end)
+    strip.hard:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Do them anyway", 1, 0.82, 0.3)
+        GameTooltip:AddLine("The guide holds back quests more than a few levels above you, because their creatures are a hard fight. "
+            .. "These ones you are allowed to take at your level. Click to include them in this guide for this character.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    strip.hard:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    strip.hard:Hide()
     strip:SetScript("OnClick", function() ns.ShowLevelingPath() end)
     strip:SetScript("OnEnter", function(self) self.text:SetTextColor(unpack(colors.gold)); pathTooltip(self) end)
     strip:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(colors.muted)); if GameTooltip then GameTooltip:Hide() end end)
@@ -958,13 +989,30 @@ function ns.UpdateLevelingPathStrip(state)
         and ns.Option("levelingPath") ~= false and not ns.navigationPreview and guide and guide.mode == "zone"
     local line = wanted and ns.LevelingPathSummary(ns.LevelingPath()) or nil
     if not line then strip:Hide(); return false end
+    -- When the guide has nothing to offer and the reason is only that what
+    -- is left is above the player's level, the strip says so and offers it.
+    local route = ns.selectedRoute
+    local stuck = route and (route.pendingReason ~= nil or not route.stops or #route.stops == 0)
+    local held, lowest, highest = 0, nil, nil
+    if wanted and ns.HardQuestsHeldBack then held, lowest, highest = ns.HardQuestsHeldBack(guide) end
+    local offer = wanted and stuck and held > 0
+    if offer then
+        line = held .. (held == 1 and " quest left here is level " or " quests left here are level ")
+            .. (lowest == highest and tostring(lowest) or (lowest .. " to " .. highest))
+            .. ". You are " .. tostring(ns.profile and ns.profile.level or "?") .. "."
+    end
+    if strip.hardShown ~= offer then
+        strip.hardShown = offer
+        strip.hard:SetShown(offer == true)
+        strip.cleanCount = nil                              -- Lay the right-hand side out again.
+    end
     if strip.shownText ~= line then strip.shownText = line; strip.text:SetText(line) end
-    local useless = ns.UselessQuestCount and ns.UselessQuestCount() or 0
+    local useless = (not offer) and ns.UselessQuestCount and ns.UselessQuestCount() or 0
     if strip.cleanCount ~= useless then
         strip.cleanCount = useless
         strip.clean:SetShown(useless > 0)
         if useless > 0 then strip.clean.caption:SetText("Clean log (" .. useless .. ")") end
-        strip.text:SetWidth(math.max(60, (strip:GetWidth() or 360) - 28 - (useless > 0 and 100 or 0)))
+        strip.text:SetWidth(math.max(60, (strip:GetWidth() or 360) - 28 - ((useless > 0 or offer) and 114 or 0)))
     end
     local glance = ns.GlanceActive()
     if strip.glance ~= glance then

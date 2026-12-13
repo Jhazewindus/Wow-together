@@ -301,6 +301,14 @@ function ns.BuildFixedGuideRoute(guide, includeOrigin, cooperative, query)
     local stops, preview, eligibility, mapped, incomplete, unknown, pending, pendingStop = {}, {}, {}, {}, 0, 0, nil, nil
     local filteredSteps = 0
     local deferred, firstDeferred, firstReason, awaitingPeer = {}, nil, nil, nil
+    -- Quests whose next stage cannot be done right now (no known place for
+    -- it, or it is not ready). They are stepped over, with every later stage
+    -- of the same quest, so that the rest of the plan still gets offered.
+    -- One such quest at the head of the plan used to stop the whole guide:
+    -- with "Not My Circus" (cook ten stews; nowhere to point at) first in
+    -- line, a log holding six other Riverglades quests, two of them ready to
+    -- hand in, produced no steps at all.
+    local blocked, firstBlockedStop, firstBlockedReason = {}, nil, nil
     guide.observedDeferrals = guide.observedDeferrals or {}
     for _, stop in ipairs(plan) do
         local person, waiting, unfinished, awaiting = remaining(stop, query, guide)
@@ -339,23 +347,34 @@ function ns.BuildFixedGuideRoute(guide, includeOrigin, cooperative, query)
                             stepKey = ns.GuideStepKey(stop), stepKind = stop.kind, guideStep = stop.guideStep})
                     end
                     if allowed == true then eligibility[stop.id] = true end
-                    if not pending and #stops == 0 then
+                    if blocked[stop.id] then
+                        current.steppedOver = true
+                    elseif not pending and #stops == 0 then
+                        local why
                         if waiting then pending = "Waiting for your party's quest history."
-                        elseif current.unknownLocation then pending = stop.blockedReason or
+                        elseif current.unknownLocation then why = stop.blockedReason or
                             (ns.StopInstruction(current) .. ". Exact location missing.")
-                        elseif stop.kind == "a" and allowed ~= true then pending = reason or "Check this quest's pickup requirements at its NPC."
-                        elseif stop.kind ~= "a" and not (active and active[stop.id]) then pending = "Accept " .. stop.title .. " before this step."
+                        elseif stop.kind == "a" and allowed ~= true then why = reason or "Check this quest's pickup requirements at its NPC."
+                        elseif stop.kind ~= "a" and not (active and active[stop.id]) then why = "Accept " .. stop.title .. " before this step."
                         elseif stop.kind == "t" and not ns.QuestProgressReady(person.key, stop.id)
-                            and not (person.key == ns.self and ns.readyToTurnIn[stop.id]) then pending = "Finish " .. stop.title .. " before handing it in." end
+                            and not (person.key == ns.self and ns.readyToTurnIn[stop.id]) then why = "Finish " .. stop.title .. " before handing it in." end
+                        if why then
+                            blocked[stop.id], current.steppedOver = true, true
+                            if not firstBlockedStop then firstBlockedStop, firstBlockedReason = current, why end
+                        end
                     end
                 elseif waiting and not pending and #stops == 0 then pending = "Waiting for your party's quest history." end
                 if pending and not pendingStop then pendingStop = current end
                 if not current.unknownLocation then
-                    if not pending then stops[#stops + 1] = current end
+                    if not pending and not current.steppedOver then stops[#stops + 1] = current end
                     if eligibility[stop.id] then preview[#preview + 1] = current; mapped[stop.id] = true end
                 end
             end
         end
+    end
+    -- Nothing else could be offered either: then the first blocked step is what the guide waits on, as before.
+    if #stops == 0 and not pending and firstBlockedStop then
+        pendingStop, pending = firstBlockedStop, firstBlockedReason
     end
     if #stops == 0 and not pending and firstDeferred then
         pendingStop, pending = firstDeferred, firstReason or "No pickups are currently available. Progress and NPC offers will recheck this guide."

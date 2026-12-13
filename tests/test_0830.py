@@ -155,7 +155,7 @@ class DungeonCollectionTests(unittest.TestCase):
         self.assertIn(898, ids); self.assertNotIn(897, ids); self.assertNotIn(896, ids)
 
     def test_unmapped_or_unavailable_prerequisite_does_not_bypass_gate(self):
-        for changes in ({'starts': [], 'objectives': [], 'ends': []}, {'minLevel': 20}, {'side': 'Alliance'}):
+        for changes in ({'starts': [], 'objectives': [], 'ends': []}, {'minLevel': 20}):
             c = solo()
             g = group(c, {900: quest(previousQuest=899),
                           899: quest(categoryPath='kalimdor/test-coast', **changes)})
@@ -163,6 +163,14 @@ class DungeonCollectionTests(unittest.TestCase):
             self.assertFalse(any(s.id == 900 or s.dungeonEntrance for s in route.stops.values()))
             self.assertEqual(route.missing, 1)
             self.assertTrue(route.partial)
+
+    def test_other_faction_prerequisite_is_not_a_gate_for_this_character(self):
+        c = solo()
+        g = group(c, {900: quest(previousQuest=899),
+                      899: quest(categoryPath='kalimdor/test-coast', side='Alliance')})
+        route = c.ns.BuildDungeonRoute(guide_for(c, g), True)
+        self.assertIn(900, {s.id for s in route.stops.values()})
+        self.assertTrue(route.stops[len(route.stops)].dungeonEntrance)
 
     def test_actual_missing_offer_after_prerequisite_return_defers_goal(self):
         c = solo()

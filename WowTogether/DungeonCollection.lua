@@ -127,6 +127,7 @@ local function itemStartDungeon(id)
 end
 
 function ns.DungeonGuide(group, pickupQuestID)
+    local ownQuest = {}                                  -- the quests on this dungeon's own list
     local records, goals, required, dependencies, deferred, seen = {}, {}, {}, {}, {}, {}
     local dungeonName = string.lower(group.name or "")
     local locationSlug
@@ -146,6 +147,7 @@ function ns.DungeonGuide(group, pickupQuestID)
             and string.find(quest.categoryPath, locationSlug, 1, true) then return true end
         return false
     end
+    local unreachable = {}
     local function hasMappedStart(quest)
         for _, point in ipairs(quest.starts or {}) do if ns.ValidTravelPoint(point) then return true end end
         return false
@@ -155,13 +157,21 @@ function ns.DungeonGuide(group, pickupQuestID)
         seen[id] = true
         local q = ns.CatalogueQuest(id)
         if not q then return end
+        -- A quest with no pickup position of its own may have one in QuestieDB, when that is installed.
+        if ns.QuestieFillStart then ns.QuestieFillStart(id, q) end
         if q.prerequisitesUnverified then deferred[id] = true end
         records[#records + 1] = ns.CatalogueRecord(id)
         -- Explicit group membership (Wowhead category or supplemental Method
         -- table) is authoritative evidence that the quest's work belongs to
         -- this instance, even when its catalogue zone predates that mapping.
         local inside = inDungeonScope(q) or goals[id] == true
-        if inside and not hasMappedStart(q) then deferred[id] = true end
+        -- So is a quest further up the chain that nobody has a pickup position for (Return to Bodley,
+        -- given by a spirit called up inside Blackrock Spire): it and what hangs on it go under Later
+        -- with the reason, and the rest of the route stands. It used to stop the whole guide.
+        if not hasMappedStart(q) and (inside or not ns.active[id]) then
+            deferred[id] = true
+            if not inside then unreachable[id] = true end
+        end
         dependencies[id] = {}
         -- An accepted quest needs no earlier pickup chain. A confirmed beta
         -- offer may also override explicitly marked older-world prerequisites,
@@ -170,6 +180,8 @@ function ns.DungeonGuide(group, pickupQuestID)
             and ns.CatalogueAllowed(id, ns.profile, ns.self) == true then return end
         local parents, added = {}, {}
         local function add(previous)
+            -- A prerequisite this character can never do (another faction's) is not part of their route.
+            if ns.GuideInteger(previous) and ns.CataloguePrerequisiteImpossible and ns.CataloguePrerequisiteImpossible(previous) then return end
             if ns.GuideInteger(previous) and previous > 0 and previous ~= id and not added[previous] and not complete(previous) then
                 parents[#parents + 1], added[previous] = previous, true
             end
@@ -191,11 +203,19 @@ function ns.DungeonGuide(group, pickupQuestID)
         if not anyMet and best then add(best) end
         for _, previous in ipairs(parents) do
             required[previous], dependencies[id][#dependencies[id] + 1] = true, previous
-            if deferred[id] then deferred[previous] = true end
+            -- A quest set aside (its pickup is inside the instance, say) sets aside what only leads
+            -- to it. But not a quest that is on this dungeon's own list: that one is wanted for
+            -- itself. In Alcaz Prison, No Orc Left Behind is taken outside and The Honor of the
+            -- Kor'kron follows it inside; setting the first aside because of the second left the
+            -- player with nothing to pick up.
+            if deferred[id] and not ownQuest[previous] then deferred[previous] = true end
             visit(previous, depth + 1)
             if inDungeonScope(ns.CatalogueQuest(previous) or {}) then deferred[id] = true end
+            -- What follows a quest that cannot be reached cannot be reached either.
+            if unreachable[previous] then deferred[id], unreachable[id] = true, true end
         end
     end
+    for _, id in ipairs(group.ids) do ownQuest[id] = true end
     local function collect(ahead)
         for _, id in ipairs(group.ids) do
             if (not pickupQuestID or id == pickupQuestID) and eligibleIdentity(id, ahead) and not complete(id) then
@@ -426,6 +446,16 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         end
         return false
     end
+    local function hasDeferredExternalParent(id, seenParents)
+        seenParents = seenParents or {}
+        if seenParents[id] then return false end
+        seenParents[id] = true
+        for _, parentID in ipairs(guide.collectionDependencies[id] or {}) do
+            if guide.collectionDeferred[parentID] and not guide.collectionInDungeon[parentID] then return true end
+            if hasDeferredExternalParent(parentID, seenParents) then return true end
+        end
+        return false
+    end
     local function append(id)
         if complete(id) then return true end
         if visiting[id] then return false end
@@ -439,12 +469,16 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
             for _, previous in ipairs(guide.collectionDependencies[id] or {}) do append(previous) end
             visiting[id] = nil
             byID[id] = true
+            if hasDeferredExternalParent(id) then missing = missing + 1 end
             local record, quest = ns.CatalogueRecord(id), ns.CatalogueQuest(id)
-            local reason = ns.QuestStartGapReason(id)
+            local reason = ns.QuestStartGapReason(id) or (ns.QuestStartNote and ns.QuestStartNote(id))
             if quest and quest.prerequisitesUnverified then
                 local giver = ns.QuestGiverName(id)
                 reason = giver and ("Ask " .. giver .. " which quest unlocks " .. ns.QuestTitle(id) .. ". Keep it under Later until then.")
                     or ("Ask the quest giver which quest unlocks " .. ns.QuestTitle(id) .. ". Keep it under Later until then.")
+            end
+            if guide.collectionInDungeon[id] and reason then
+                reason = reason .. " This is picked up during the dungeon run."
             end
             if record and not (not (quest and quest.prerequisitesUnverified) and hasUnverifiedParent(id)) then
                 later[#later + 1] = {id = id, title = record.title, reason = reason
@@ -456,17 +490,24 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         end
         visiting[id] = true
         local dependencies, parentsReady = {}, true
-        local deferredParent = false
+        local deferredParent, deferredOutsideInstance = false, false
         for _, previous in ipairs(guide.collectionDependencies[id] or {}) do
             if not append(previous) then
                 parentsReady = false
                 if guide.pickupQuestID and not guide.collectionInDungeon[previous] then entranceBlocked = true end
             end
-            if guide.collectionDeferred[previous] then deferredParent = true end
+            if guide.collectionDeferred[previous] then
+                deferredParent = true
+                if not guide.collectionInDungeon[previous] then deferredOutsideInstance = true end
+            end
             if terminal[previous] then dependencies[#dependencies + 1] = terminal[previous] end
         end
         if deferredParent then
             guide.collectionDeferred[id], visiting[id], byID[id] = "dependent", nil, true
+            if deferredOutsideInstance then missing = missing + 1 end
+            local why = deferredNote or "A required pickup or its location is not confirmed yet."
+            later[#later + 1] = {id = id, title = ns.QuestTitle(id), reason = why}
+            pendingReason = pendingReason or why
             return true
         end
         local record = ns.CatalogueRecord(id)
@@ -589,6 +630,26 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
                 missing = missing + 1
                 pendingReason = pendingReason or ("No interior map pin is available for " .. record.title
                     .. " in " .. previousDungeon.name .. "; follow its quest tracker inside.")
+            end
+        end
+        -- A quest in the log whose objective has no known place, but whose
+        -- hand-in does. It used to have no steps at all, which stopped the
+        -- whole lead-up ("A pickup or route step for Food for the Taking is
+        -- not mapped yet"), although all the player needs is to do what the
+        -- quest log says and bring it back. So it gets that one step.
+        -- Not for a quest of this dungeon itself: what its log asks for is inside, so the hand-in
+        -- comes after the run, not before it. (Seen in play: The Coldbringer's Eye, just accepted,
+        -- and the next step read "Turn in to Sutara Plainstalker - Here".)
+        if #stages == 0 and ns.active[id] and not complete(id) and not previousDungeon and not prerequisiteGroup
+            and (guide.collectionInDungeon[id] ~= true or (ns.readyToTurnIn and ns.readyToTurnIn[id] == true)) then
+            local finish = quest and quest.ends and quest.ends[1]
+            if ns.ValidTravelPoint(finish) then
+                local turnIn = ns.PublishedGuideStop(record, finish, "t")
+                if not (ns.readyToTurnIn and ns.readyToTurnIn[id] == true) then
+                    turnIn.label = "Do " .. record.title .. " (see your quest log), then return to " .. (finish.name or "its giver")
+                    turnIn.planned, turnIn.objectiveUnmapped = true, true
+                end
+                stages[1] = turnIn
             end
         end
         if prerequisiteGroup and not complete(id) then
@@ -802,7 +863,15 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
     local stops, keys, otherMaps = {}, {}, 0
     for _, index in ipairs(order) do stops[#stops + 1], keys[#keys + 1] = tasks[index].stop, tasks[index].key end
     lastPlan = {key = guide.key, steps = keys}
-    if entrance and #tasks == #order and not entranceBlocked then
+    local runnableGoal = false
+    for id in pairs(guide.collectionGoals or {}) do
+        if terminal[id] or ns.active[id]
+            or guide.collectionInDungeon[id] and guide.collectionDeferred[id] ~= "dependent"
+                and not hasDeferredExternalParent(id) then
+            runnableGoal = true; break
+        end
+    end
+    if entrance and #tasks == #order and not entranceBlocked and runnableGoal then
         stops[#stops + 1] = {id = guide.target.id, mapID = entrance.mapID, x = entrance.x, y = entrance.y, kind = "q",
             action = "travel", dungeonEntrance = true, published = entrance.published,
             dungeonKey = guide.dungeonKey,

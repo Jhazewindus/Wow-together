@@ -972,6 +972,15 @@ function ns.SyncDiagnostics(output)
     if ns.FullPriceScanDiagnostics then ns.FullPriceScanDiagnostics(output) end
     if ns.InstanceAccessDiagnostics then ns.InstanceAccessDiagnostics(output) end
     if ns.EntranceCaptureDiagnostics then ns.EntranceCaptureDiagnostics(output) end
+    output("Quest data corrections from QuestieDB: " .. tostring(ns.questPrerequisitesCorrected or 0) .. " prerequisites, "
+        .. tostring(ns.questStartsCorrected or 0) .. " pickup positions, " .. tostring(ns.questEndsCorrected or 0) .. " hand-in positions, "
+        .. tostring(ns.questObjectivesCorrected or 0) .. " objective places; " .. tostring(ns.questsAdded or 0) .. " quests added.")
+    if ns.QuestieBridgeDiagnostics then ns.QuestieBridgeDiagnostics(output) end
+    if ns.AttuneBridgeDiagnostics then ns.AttuneBridgeDiagnostics(output) end
+    if ns.InstanceFactsDiagnostics then ns.InstanceFactsDiagnostics(output) end
+    if ns.NodePositionDiagnostics then output(ns.NodePositionDiagnostics()) end
+    if ns.QuestTipDiagnostics then output(ns.QuestTipDiagnostics()) end
+    if ns.NavDiagnostics then output(ns.NavDiagnostics()) end
     if ns.HudDiagnostics then ns.HudDiagnostics(output) end
     if ns.LevelingPathDiagnostics then ns.LevelingPathDiagnostics(output) end
     if ns.QuestCleanupDiagnostics then ns.QuestCleanupDiagnostics(output) end

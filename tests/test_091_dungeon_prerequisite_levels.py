@@ -16,10 +16,10 @@ class DungeonPrerequisiteLevelTests(unittest.TestCase):
         self.assertTrue(guide.collectionRequired[92434])
         route = c.ns.BuildDungeonRoute(guide, False, False)
         self.assertFalse(any(int(stop.id) in (92434, 96984) for stop in route.stops.values()))
-        self.assertIn('Reach level 30 to accept Blood in the Streets.', route.pendingReason)
+        self.assertIn('Reach level 30 to accept Prison Break In.', route.pendingReason)
         later = {int(step.id): step for step in route.later.values()}
-        self.assertIn(92434, later)
-        self.assertIn('Reach level 30 to accept Blood in the Streets.', later[92434].reason)
+        self.assertIn(544, later)
+        self.assertIn('Reach level 30 to accept Prison Break In.', later[544].reason)
 
     def test_level_30_routes_the_prequest_before_heart_then_advances(self):
         c = shipped(30)
@@ -28,7 +28,9 @@ class DungeonPrerequisiteLevelTests(unittest.TestCase):
         guide = c.ns.DungeonGuide(dungeon, 96984)
         route = c.ns.BuildDungeonRoute(guide, False, False)
         ids = [int(stop.id) for stop in route.stops.values()]
-        self.assertEqual([i for i in ids if i in (92434, 96984)], [92434, 92434, 92434, 96984])
+        self.assertLess(ids.index(544), ids.index(545))
+        self.assertLess(ids.index(545), ids.index(92434))
+        self.assertLess(ids.index(92434), ids.index(96984))
 
         c.lua.globals().finished[92434] = True
         guide = c.ns.DungeonGuide(dungeon, 96984)

@@ -5,6 +5,13 @@ leveling at its core and optional tools for travel, dungeon preparation and part
 progress. The current beta targets interface **16001**, uses Lua **5.1**, and reads capabilities rather than
 choosing a Classic implementation from `WOW_PROJECT_ID`.
 
+**0.8.129 improves dungeon preparation and source-backed quest guidance.** It
+routes available lead-up quests before level-locked dungeon quests, adds per-build
+entrance observations and research export, and includes licensed Polestar dungeon,
+quest-tip, node-position and optional walking-path data. QuestieDB and Attune remain
+runtime-only companions. See `CHANGELOG.md`, `TESTING.md` and the third-party notices
+for verification limits and data credits.
+
 **Gold adds a whole-house auction scan, optional TradeSkillMaster and Auctionator
 prices, and farm sessions that survive reloads.** It offers farms learned from
 your own sessions alongside estimates. Farm spawn coordinates are packaged by

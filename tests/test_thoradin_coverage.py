@@ -60,8 +60,10 @@ class ThoradinCoverageTests(unittest.TestCase):
                 g=next(g for g in c.ns.LevelingGuideChoices().values()if g.zone=="Thoradin's Wall")
                 self.assertEqual(g.key,"level-zone:eastern-kingdoms/thoradins-wall:levels:31-40")
                 c.ns.BuildGuideRoute(g,False);before=order(g)
-                self.assertEqual(len(list(g.fixedPlan.values())),9)
-                self.assertEqual({int(s.id) for s in g.fixedPlan.values()},{79974,79975,79976})
+                self.assertEqual(len(list(g.fixedPlan.values())),18)
+                expected = {79007 if faction == 'Horde' else 79008,
+                            79192, 79974, 79975, 79976, 79980}
+                self.assertEqual({int(s.id) for s in g.fixedPlan.values()}, expected)
                 c.lua.globals().finished[79974]=True;c.ns.active[79975]="Eagle's Fist"
                 c.ns.BuildGuideRoute(g,False);self.assertEqual(order(g),before)
                 self.assertTrue(c.ns.ClassQuestEnabled(79976))

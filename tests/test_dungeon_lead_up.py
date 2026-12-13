@@ -122,9 +122,9 @@ class EntranceTests(unittest.TestCase):
         result = self.c.ns.RecordInstanceEntrance()
         return result[0] if isinstance(result, tuple) else result
 
-    def test_kroldok_has_no_entrance_until_you_have_been_in(self):
+    def test_kroldok_has_polestars_entrance_until_you_have_been_in_and_then_your_own(self):
         group = kroldok(self.c)
-        self.assertIsNone(self.c.ns.DungeonEntrance(group))
+        self.assertEqual(self.c.ns.DungeonEntrance(group).source, 'Polestar')
         self.assertTrue(self.walk_in())
         entrance = self.c.ns.DungeonEntrance(group)
         self.assertEqual((entrance.mapID, entrance.x, entrance.y), (2548, 0.412, 0.633))
@@ -166,3 +166,38 @@ class EntranceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OwnQuestInLogTests(unittest.TestCase):
+    """Seen in play at Sutara Plainstalker: The Coldbringer's Eye, just accepted, and the step read
+    "Turn in The Coldbringer's Eye to Sutara Plainstalker - Here". What it asks for is inside Razorfen Downs."""
+
+    def at_sutara(self, quests=(), ready=()):
+        c = Client(quests=quests, use_catalogue=True, party_mode='never', saved_variables={'config': {'uiNext': True, 'levelingPath': False}})
+        c.guide_environment(level=37)
+        c.lua.execute(T.SCENE, c.ns, 37, 0.3, 'Horde', 1412, 'Mulgore')
+        c.lua.execute('''local ns, ready = ...
+            C_Map.GetPlayerMapPosition = function() return {GetXY = function() return 0.346, 0.23 end} end
+            local was = ns.ReadRouteLocations
+            ns.ReadRouteLocations = function(...) local r = was(...); for id in pairs(ready) do ns.readyToTurnIn[id] = true end; return r end''',
+                      c.ns, c.lua.table_from({quest: True for quest in ready}))
+        c.ns.ReadProfile(); c.drain()
+        group = next(g for g in c.ns.DungeonGroups().values() if g.key == 'razorfen-downs')
+        c.ns.ShowDungeonQuests(group, True); c.drain()
+        return c, [(stop.kind, stop.id, bool(stop.dungeonEntrance)) for stop in c.ns.selectedRoute.stops.values()]
+
+    def test_a_dungeon_quest_just_accepted_is_not_sent_back_to_its_giver(self):
+        c, stops = self.at_sutara(quests=(97196,))
+        self.assertNotIn(('t', 97196, False), stops)
+        self.assertNotIn('then return to Sutara', c.ns.guideAction)
+        self.assertTrue(stops[-1][2])                                               # The route still ends at the entrance.
+
+    def test_once_it_is_done_inside_the_hand_in_is_a_step(self):
+        c, stops = self.at_sutara(quests=(97196,), ready=(97196,))
+        self.assertEqual(stops[0], ('t', 97196, False))
+        self.assertNotIn('see your quest log', c.ns.selectedRoute.stops[1].label or '')
+
+    def test_a_lead_up_quest_in_the_log_still_gets_its_do_it_and_return_step(self):
+        """The step this rule was written for: a quest outside the dungeon whose objective has no known place."""
+        c, stops = self.at_sutara(quests=(92914,))
+        self.assertTrue(any(quest == 92914 for _, quest, _ in stops))
