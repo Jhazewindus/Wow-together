@@ -945,11 +945,16 @@ establish actual WoW Forever API, protected-action or rendering compatibility.
                 archive.writestr('WowTogether/' + name, packaged_changelog)
             else:
                 archive.write(ROOT / name, 'WowTogether/' + name)
-        for name in ('PERFORMANCE.md', 'ROUTE_OPTIMIZATION.md', 'RECOMMENDED.md', 'PROFESSIONS.md', 'TRAVEL_DATA.md', 'GUIDE_REASONS.md', 'DUNGEONS.md', 'DUNGEON_ARTWORK.md', 'THIRD_PARTY_NOTICES.md', 'QUEST_DATA.md',
+        for name in ('PERFORMANCE.md', 'ROUTE_OPTIMIZATION.md', 'RECOMMENDED.md', 'PROFESSIONS.md', 'TRAVEL_DATA.md', 'GUIDE_REASONS.md', 'DUNGEONS.md', 'DUNGEON_ARTWORK.md', 'THIRD_PARTY_NOTICES.md', 'THIRD-PARTY-NOTICES.md', 'QUEST_DATA.md',
                      'LEGACY_DATA_LICENSE.txt', 'LEGACY_DATA_COPYRIGHT.md'):
             if (ROOT / name).exists():
                 archive.write(ROOT / name, 'WowTogether/' + name)
         archive.write(ROOT / 'LICENSE', 'WowTogether/LICENSE')
+        polestar_credits = ('LICENSE', 'LICENSE-DATA-Codex.txt', 'LICENSE-DATA-Guides.txt', 'LICENSE-NODES.txt')
+        for name in polestar_credits:
+            source = ROOT / 'third-party' / 'polestar' / name
+            if source.is_file():
+                archive.write(source, 'WowTogether/third-party/polestar/' + name)
         for name in ('build_quest_dataset.py', 'supplement_quest_data.py', 'build_elite_spawns.py', 'pack_data.py', 'quest_enrichment.py', 'legacy_quest_facts.py', 'collect_quest_entities.py',
                      'forever_map_geometry.py', 'quest_event_areas.py', 'lua_data_literal.py', 'forever_beta_facts.py',
                      'quest_observation_facts.py', 'capture_quest_pages.py', 'audit_quest_guides.py', 'audit_quest_flow.py',

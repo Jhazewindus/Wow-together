@@ -23,6 +23,12 @@ TravelTerrainData.lua
 TravelTerrain.lua
 TravelRoadData.lua
 TravelTrails.lua
+QuestPrerequisiteCorrections.lua
+QuestStartCorrections.lua
+QuestAdditions.lua
+InstanceFacts.lua
+QuestNotes.lua
+QuestTips.lua
 Catalogue.lua
 Quests.lua
 SyncState.lua
@@ -63,7 +69,11 @@ QuestCleanup.lua
 InstanceAccess.lua
 InstancePage.lua
 EntranceCapture.lua
+QuestieBridge.lua
+AttuneBridge.lua
+InstanceFactsApply.lua
 AreaObjectives.lua
+NavBridge.lua
 Navigation.lua
 GuideTips.lua
 ClassTraining.lua
@@ -97,6 +107,7 @@ ProfessionHotfixes.lua
 ProfessionSecondary.lua
 ProfessionPlanner.lua
 ProfessionPath.lua
+NodePositions.lua
 Gathering.lua
 ProfessionTrainers.lua
 ProfessionShopping.lua

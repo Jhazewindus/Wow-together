@@ -384,9 +384,49 @@ local function sectionSeeds(entry, low, high)
     return ids
 end
 
+-- A zone guide is offered in ten-level parts, and a part is made of the
+-- quests whose LEVEL falls in it. But a quest's level is how hard it is, not
+-- when it can be taken. Riverglades can be started at 36 and its quests are
+-- labelled 36 to 45, so the "31 to 40" part held half the zone and called
+-- itself complete in the middle of a chain.
+--
+-- So a part also takes every quest of the zone above its range that the
+-- character may take at their present level, with what leads up to it. As
+-- the character levels, more of the zone qualifies, and the part being
+-- followed is built again (ns.RefreshZoneGuideForLevel). The rules that
+-- hold back quests too far above the character still decide what is offered
+-- now; this only decides what belongs to the guide.
+local function reachSeeds(entry, low, high)
+    local level = ns.profile and ns.profile.level
+    local ids = {}
+    if not ns.GuideInteger(level, 255) or level < 1 then return ids end
+    -- Only the part the character is in reaches upward. The parts below it are history, and
+    -- the parts above it hold those quests in their own right.
+    if level < low or level > high then return ids end
+    for _, id in ipairs(entry.ids) do
+        local quest = ns.CatalogueQuest(id)
+        -- Ten levels above the character is the limit: a quest further off than that with a low
+        -- required level is an oddity in the data, not part of what the zone offers now.
+        if recordEnabled(id) and (quest.level or 0) > high and (quest.level or 0) <= level + 10
+            and ns.GuideInteger(quest.minLevel, 255)
+            and quest.minLevel <= level and localWork(quest, entry.mapID) then ids[#ids + 1] = id end
+    end
+    table.sort(ids, function(a, b)
+        local first, second = ns.CatalogueQuest(a), ns.CatalogueQuest(b)
+        if (first.level or 0) ~= (second.level or 0) then return (first.level or 0) < (second.level or 0) end
+        return a < b
+    end)
+    return ids
+end
+
 local function sectionRecords(entry, low, high)
     local records, seen = {}, {}
     for _, id in ipairs(sectionSeeds(entry, low, high)) do addChain(records, seen, id, high + 3) end
+    -- Each comes with what leads up to it, but does not drag in the rest of its series: whatever
+    -- of that the character may take is a seed in its own right.
+    for _, id in ipairs(reachSeeds(entry, low, high)) do
+        addChain(records, seen, id, ns.CatalogueQuest(id).level or high)
+    end
     return records
 end
 
@@ -597,6 +637,22 @@ local function buildChoice(entry, low, high, query, section)
     -- earlier stages still count as evidence that a real multi-quest plan exists.
     if relevant == 0 then return end
     local records, enabled = section and sectionRecords(entry, low, high) or entryRecords(entry), {}
+    -- A zone guide is cut into ten-level parts, and a zone's story does not
+    -- stop at a round number: Riverglades runs from level 36 to 45, so its
+    -- "31 to 40" part ended in the middle of a chain and called itself
+    -- complete while the player's log still held quests of the same zone,
+    -- one of them ready to hand in. Whatever part is being followed, the
+    -- quests of this zone that are already in the log belong to it.
+    if section and ns.active then
+        local have = {}
+        for _, record in ipairs(records) do have[record.id] = true end
+        for _, id in ipairs(entry.ids) do
+            if not have[id] and ns.active[id] ~= nil and recordEnabled(id) then
+                local record = ns.CatalogueRecord(id)
+                if record then records[#records + 1] = record; have[id] = true end
+            end
+        end
+    end
     for _, record in ipairs(records) do
         if ns.ClassQuestEnabled(record.id) then enabled[#enabled + 1] = record end
     end
@@ -897,3 +953,34 @@ function ns.LevelingZoneTransition()
     nextGuide.reason = "Your guide continues toward " .. nextGuide.zone .. ". Your level and known quest progress fit its next section. Keep this guide, or start that zone's plan."
     return nextGuide
 end
+
+
+-- The part of a zone guide being followed, built again for the character's
+-- level: on a level-up more of the zone can be taken, and those quests join.
+function ns.RefreshZoneGuideForLevel()
+    local guide = ns.routeSelection
+    if type(guide) ~= "table" or guide.mode ~= "zone" or not guide.sectionLow then return false end
+    if ns.RouteInCombat and ns.RouteInCombat() then
+        if ns.After then ns.After("timer:LevelingGuides", 5, ns.RefreshZoneGuideForLevel) end
+        return false
+    end
+    local fresh
+    for _, choice in ipairs(ns.LevelingGuideChoices(true, nil, "all")) do
+        if choice.key == guide.key then fresh = choice; break end
+    end
+    if not fresh or #fresh.records <= #guide.records then return false end
+    local added = #fresh.records - #guide.records
+    fresh.continueOutsideLevels = guide.continueOutsideLevels
+    ns.ActivateRoute(fresh)
+    if ns.Refresh then ns.Refresh() end
+    if ns.Print then
+        ns.Print((guide.zone or "This zone") .. ": " .. added .. " more quest" .. (added == 1 and "" or "s")
+            .. " you can now take " .. (added == 1 and "has" or "have") .. " joined your guide.")
+    end
+    return true, added
+end
+
+ns.On("PLAYER_LEVEL_UP", function()
+    -- The new level is not always readable the instant the event fires.
+    if ns.After then ns.After("timer:LevelingGuides", 2, function() ns.ReadProfile(); ns.RefreshZoneGuideForLevel() end) end
+end)

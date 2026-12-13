@@ -91,11 +91,9 @@ class YieldTests(unittest.TestCase):
     def test_no_yield_record_has_a_source_note_too_long_to_be_accepted(self):
         longest = self.c.lua.eval('''function(ns)
             local longest = 0
-            for _, row in ipairs(gathered or {}) do
-                for _, zone in ipairs(row.zones or {}) do
-                    for _, item in ipairs(zone.loot or {}) do
-                        if type(item.source) == "string" and #item.source > longest then longest = #item.source end
-                    end
+            for _, row in pairs(ns.gatheringFarmData.records) do
+                for _, item in ipairs(type(row) == "table" and row.loot or {}) do
+                    if type(item.source) == "string" and #item.source > longest then longest = #item.source end
                 end
             end
             return longest
@@ -219,7 +217,7 @@ class RouteTests(FishingPaceTests):
 
     def test_the_engines_loop_is_shorter_than_the_first_spots_on_the_list(self):
         c, space = self.gold()
-        for zone, expected in ((1424, 40), (1434, 60)):
+        for zone, expected in ((1424, 40), (1434, 80)):
             pools = c.lua.eval('function(ns, id) return ns.GatheringFarmPoints("Fishing", "x", id) end')(c.ns, zone)
             every = [(p.x, p.y) for p in pools.values()]
             self.assertEqual(len(every), expected)

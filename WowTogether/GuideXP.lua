@@ -2,6 +2,7 @@ local addonName, ns = ...
 
 local cachedLevelingSignature, cachedLevelingValues, cachedLevelingCount
 local lastLevelingDiagnostic
+local sharedZoneExitKey, sharedZoneExitValue
 
 local function number(value, maximum)
     return ns.Public(value) and type(value) == "number" and value >= 0 and value <= maximum and value == math.floor(value)
@@ -166,8 +167,19 @@ function ns.ZoneExitProjection(guide, profile, query)
     cache.zoneExit = cache.zoneExit or {}
     local cached = cache.zoneExit[key]
     if cached ~= nil then return cached ~= false and cached or nil end
+    -- Guide-reason checks use their own query snapshot, separate from the
+    -- route builder's. Share the most recent projection when both snapshots
+    -- describe the same guide and player state, so one route build does not
+    -- project the same 600-record guide twice.
+    local sharedKey = table.concat({key, tostring(guide), tostring(ns.catalogue),
+        tostring(profile.faction), tostring(profile.classID or profile.class)}, ":")
+    if sharedZoneExitKey == sharedKey then
+        cache.zoneExit[key] = sharedZoneExitValue or false
+        return sharedZoneExitValue
+    end
     local result = zoneProjection(guide, profile, query)
     cache.zoneExit[key] = result or false
+    sharedZoneExitKey, sharedZoneExitValue = sharedKey, result
     if ns.policyMetrics then ns.policyMetrics.zoneExitCalls = (ns.policyMetrics.zoneExitCalls or 0) + 1 end
     return result
 end

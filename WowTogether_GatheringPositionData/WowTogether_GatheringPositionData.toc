@@ -4,3 +4,4 @@
 ## LoadOnDemand: 1
 ## Dependencies: WowTogether
 GatheringPositionData.lua
+NodePositions.lua

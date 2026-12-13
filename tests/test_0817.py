@@ -111,7 +111,7 @@ class DungeonDataTests(unittest.TestCase):
                         turn_in = positions.get(parent, {}).get('t')
                         if pickup and turn_in:
                             self.assertLess(turn_in, pickup, (faction, group.key, parent, child))
-        self.assertEqual(built, 46)
+        self.assertEqual(built, 51)
         self.assertGreater(entrances, 10)
 
     def test_wow_identity_bit_masks_allow_all_41_faction_dungeon_routes_to_finish(self):
@@ -132,7 +132,7 @@ class DungeonDataTests(unittest.TestCase):
                     last = route.stops[len(route.stops)] if len(route.stops) else None
                     self.assertTrue(last and last.dungeonEntrance,
                                     (faction, group.key, route.pendingReason))
-        self.assertEqual(built, 46)
+        self.assertEqual(built, 51)
 
     def test_cross_dungeon_prerequisite_routes_its_instance_before_the_goal_dungeon(self):
         c = shipped(60)
@@ -171,23 +171,18 @@ class DungeonDataTests(unittest.TestCase):
         self.assertLess(parent_pickup, parent_return)
         self.assertLess(parent_return, child_pickup)
 
-    def test_stockade_chain_routes_the_unsent_letter_item_drop_to_the_deadmines(self):
+    def test_stockade_chain_keeps_the_unmapped_unsent_letter_source_under_later(self):
         c = shipped(30)
         c.ns.profile.faction, c.ns.profile.raceID = 'Alliance', 1
         guide = guide_for(c, groups(c)['the-stockade'])
         route = c.ns.BuildDungeonRoute(guide, False, False)
         steps = list(route.stops.values())
-        item_drop = next(i for i, stop in enumerate(steps)
-                         if stop.id == 373 and stop.dungeonKey == 'the-deadmines')
-        item_return = next(i for i, stop in enumerate(steps) if stop.id == 373 and stop.kind == 't')
-        next_pickup = next(i for i, stop in enumerate(steps) if stop.id == 389 and stop.kind == 'a')
-        stockade_entry = next(i for i, stop in enumerate(steps)
-                              if stop.dungeonEntrance and stop.dungeonKey == 'the-stockade')
-        self.assertIn('An Unsent Letter', steps[item_drop].label)
-        self.assertIn('Edwin VanCleef', steps[item_drop].label)
-        self.assertLess(item_drop, item_return)
-        self.assertLess(item_return, next_pickup)
-        self.assertLess(next_pickup, stockade_entry)
+        self.assertFalse(any(stop.id == 373 and stop.dungeonKey == 'the-deadmines' for stop in steps))
+        later = {int(step.id): step for step in route.later.values()}
+        self.assertIn(373, later)
+        self.assertIn('An Unsent Letter', later[373].reason)
+        self.assertIn('Edwin VanCleef', later[373].reason)
+        self.assertIn('not mapped yet', later[373].reason)
 
     def test_item_with_an_alternative_outside_source_is_not_assigned_to_a_dungeon(self):
         c = shipped(30)
@@ -252,7 +247,7 @@ class DungeonDataTests(unittest.TestCase):
                 self.assertEqual(c.ns.DungeonEntrance(g).source, 'Published Forever entrance area')
                 self.assertLessEqual(g.definition.runLevelLow, g.definition.runLevelHigh)
                 self.assertEqual(g.level, g.definition.runLevelLow)
-        self.assertEqual(sum(bool(c.ns.DungeonEntrance(g)) for g in gs.values()), 23)
+        self.assertEqual(sum(bool(c.ns.DungeonEntrance(g)) for g in gs.values()), 28)
         self.assertNotIn('mage', gs)
         self.assertNotIn('orgrimmar', gs)
         self.assertNotIn('molten core', gs)
@@ -312,7 +307,7 @@ class DungeonDataTests(unittest.TestCase):
         self.assertEqual(set(pages), {'city-of-dalaran', 'excavation-site-wetlands',
                                       'ruins-of-lordaeron', 'the-hall-of-thanes'})
 
-    def test_wing_ranges_survive_family_merge_and_unmapped_new_dungeons_stay_unknown(self):
+    def test_wing_ranges_survive_family_merge_and_polestar_fills_new_dungeon_facts(self):
         c = shipped()
         gs = groups(c)
         self.assertEqual(len(gs['scarlet-monastery'].definition.wings), 4)
@@ -321,12 +316,10 @@ class DungeonDataTests(unittest.TestCase):
         self.assertEqual(gs['scarlet-monastery'].level, 28)
         self.assertEqual(gs['scarlet-monastery'].maxLevel, 45)
         for key in ('blackmaw-hold', 'shapers-terrace'):
-            self.assertIsNone(c.ns.DungeonEntrance(gs[key]))
-            self.assertIsNone(guide_for(c, gs[key]))
-            self.assertIn('not captured', c.ns.DungeonCollectionSummary(gs[key]))
-            self.assertFalse(c.ns.DungeonCollectionReadiness(gs[key]).levelReady)
+            self.assertEqual(c.ns.DungeonEntrance(gs[key]).source, 'Polestar')
+            self.assertIsNotNone(guide_for(c, gs[key]))
         for key in ('kroldok-stronghold', 'the-drowned-city'):
-            self.assertIsNone(c.ns.DungeonEntrance(gs[key]))
+            self.assertEqual(c.ns.DungeonEntrance(gs[key]).source, 'Polestar')
             self.assertIsNotNone(guide_for(c, gs[key]))
 
     def test_levels_are_information_not_a_new_pickup_gate(self):

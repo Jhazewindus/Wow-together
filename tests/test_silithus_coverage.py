@@ -80,11 +80,17 @@ class SilithusCoverageTests(unittest.TestCase):
         ids = {ident for ident, _ in steps}
         for quest_id in (8315, 8316, 8351, 8352, 8556, 8557, 8558, 8743, 8745, 9023):
             self.assertNotIn(quest_id, ids)
-        for quest_id in (8306, 8309, 8314, 8332, 8341, 9248):
+        for quest_id in (8309, 8314, 8332, 8341, 9248):
             self.assertIn(quest_id, ids)
             self.assertTrue(c.ns.IsGroupQuest(quest_id))
             self.assertEqual(c.ns.QuestGroupWarning(quest_id),
                              'Elite quest: bring a party for its objectives, or use Skip quest.')
+        # Into The Maw of Madness is a real elite quest, but Questie records
+        # Dearest Natalia (8304) as a prerequisite. It stays for a later guide
+        # refresh after that hand-in, rather than appearing before it.
+        self.assertEqual(c.ns.CatalogueQuest(8306).questType, 'Elite')
+        self.assertEqual(c.ns.CatalogueQuest(8306).previousQuest, 8304)
+        self.assertNotIn(8306, ids)
         for quest_id, item_id in [(8287, 20405), (8314, 20463)]:
             talks = [kind for ident, kind in steps if ident == quest_id and kind == 'q']
             self.assertTrue(talks)  # The step is a hand-in visit, not an item farm.

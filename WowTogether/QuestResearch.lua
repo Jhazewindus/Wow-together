@@ -154,6 +154,7 @@ function ns.ExportQuestResearch()
     local saved, lines = state(), {}
     local learned = ns.ObjectiveAreaResearchEvents and ns.ObjectiveAreaResearchEvents() or {}
     local pickups = ns.ExportNPCPickupResearchEvents and ns.ExportNPCPickupResearchEvents() or {}
+    local entrances = ns.ExportDungeonEntranceResearchEvents and ns.ExportDungeonEntranceResearchEvents() or {}
     local moduleEvents = {}
     for _, rows in ipairs(ns.HookResults("researchExport")) do
         assert(type(rows) == "table", "Research hook must return event array")
@@ -178,15 +179,18 @@ function ns.ExportQuestResearch()
     local encoded = json(header)
     lines[#lines + 1] = string.sub(encoded, 1, -2) .. ',"events":['
     local events = saved and saved.events or {}
-    local total = #events + #learned + #pickups + #xpEvents + #moduleEvents
+    local total = #events + #learned + #pickups + #entrances + #xpEvents + #moduleEvents
     for index, record in ipairs(events) do
         lines[#lines + 1] = json(record) .. (index < total and "," or "")
     end
     for index, record in ipairs(learned) do
-        lines[#lines + 1] = json(record) .. ((index < #learned or #pickups > 0 or #xpEvents > 0 or #moduleEvents > 0) and "," or "")
+        lines[#lines + 1] = json(record) .. ((index < #learned or #pickups > 0 or #entrances > 0 or #xpEvents > 0 or #moduleEvents > 0) and "," or "")
     end
     for index, record in ipairs(pickups) do
-        lines[#lines + 1] = json(record) .. ((index < #pickups or #xpEvents > 0 or #moduleEvents > 0) and "," or "")
+        lines[#lines + 1] = json(record) .. ((index < #pickups or #entrances > 0 or #xpEvents > 0 or #moduleEvents > 0) and "," or "")
+    end
+    for index, record in ipairs(entrances) do
+        lines[#lines + 1] = json(record) .. ((index < #entrances or #xpEvents > 0 or #moduleEvents > 0) and "," or "")
     end
     for index, record in ipairs(xpEvents) do
         lines[#lines + 1] = json(record) .. ((index < #xpEvents or #moduleEvents > 0) and "," or "")

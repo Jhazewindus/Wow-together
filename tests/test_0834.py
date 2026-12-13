@@ -246,16 +246,18 @@ class SectionProgressTests(unittest.TestCase):
         self.assertEqual(len(full.records), 8)
         self.assertIsNone(full.sectionLow)
 
-    def test_next_section_is_offered_only_when_current_work_ends_and_is_not_forced(self):
+    def test_level_up_expands_the_current_zone_guide_with_newly_reachable_work(self):
         c = browser(level=8); g = section(c, '1-10')
         c.ns.db.config.zonePrompts = False
         c.ns.ShowGuideOnMap(g); run_plan(c)
         self.assertIsNone(c.ns.LevelingZoneTransition())
-        c.lua.globals().finished[900] = True; c.lua.globals().finished[901] = True
+        c.lua.globals().finished[900] = True
+        c.lua.globals().finished[901] = True
         c.lua.globals().playerLevel = 12; c.ns.ReadProfile(); c.ns.Refresh()
-        next_guide = c.ns.LevelingZoneTransition()
-        self.assertIsNotNone(next_guide)
-        self.assertEqual(next_guide.sectionLow, 11)
+        current = c.ns.routeSelection
+        self.assertIn(910, ids(current))
+        self.assertIn(911, ids(current))
+        self.assertIsNone(c.ns.LevelingZoneTransition())
         self.assertEqual(c.ns.routeSelection.key, g.key)
 
 

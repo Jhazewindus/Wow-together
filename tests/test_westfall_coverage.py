@@ -48,8 +48,10 @@ class WestfallCoverageTests(unittest.TestCase):
         self.assertFalse(q['requirements'])
         c=client('Alliance',level=18);g=guide(c,(92819,));g.fixedRoute=True;c.ns.GenerateFixedGuide(g,False)
         work=next(s for s in g.fixedPlan.values()if s.kind=='q')
-        self.assertTrue(work.unknownLocation);self.assertIsNone(work.x);self.assertIsNone(work.y)
-        self.assertIsNone(work.entityID);self.assertIsNone(work.quantity)
+        self.assertEqual((work.action,work.mapID,work.entityID),("gather",1436,581792))
+        self.assertEqual((round(work.x,4),round(work.y,4)),(.3872,.8360))
+        self.assertIn('QuestieDB',work.locationSource)
+        self.assertTrue(work.quantityUnknown)
         self.assertNotIn('Speak to',c.ns.GuideStepAction(work))
 
     def test_dynamite_is_not_given_by_sprite_or_a_profession_only_quest(self):
@@ -74,7 +76,7 @@ class WestfallCoverageTests(unittest.TestCase):
         c.lua.globals().finished[155]=True;self.assertTrue(c.ns.CataloguePrerequisitesAllowed(166,c.ns.self))
 
     def test_all_chapters_keep_full_orders_during_mid_zone_progress(self):
-        for faction,chapters in [('Alliance',{'1-10':26,'11-20':129}),('Horde',{'11-20':24})]:
+        for faction,chapters in [('Alliance',{'1-10':26,'11-20':133}),('Horde',{'11-20':24})]:
             c=client(faction,level=16);c.ns.guideLevel='all'
             choices=[g for g in c.ns.LevelingGuideChoices().values()if g.zone=='Westfall']
             self.assertEqual({g.key.split(':')[-1]for g in choices},set(chapters))
@@ -105,7 +107,7 @@ class WestfallCoverageTests(unittest.TestCase):
         g=next(g for g in c.ns.LevelingGuideChoices().values()
                if g.zone=='Westfall' and g.sectionLow==11)
         c.ns.BuildGuideRoute(g,False);before=order(g)
-        self.assertEqual(len(list(g.fixedPlan.values())),226)
+        self.assertEqual(len(list(g.fixedPlan.values())),230)
         self.assertIn(94947,{r.id for r in g.records.values()})
         self.assertIn(98021,{r.id for r in g.records.values()})
         c.ns.active[94947]='Welcome to Azeroth';c.ns.readyToTurnIn[94947]=True

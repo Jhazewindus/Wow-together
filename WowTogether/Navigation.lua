@@ -232,6 +232,13 @@ function ns.NavigationState()
     if state.distance <= 8 then
         state.status = ns.GuideStepAction(stop); state.arrived = true; return state
     end
+    -- With Polestar's router the arrow follows the walking path, and the distance is the walk's.
+    local walk = ns.NavAim and ns.NavAim(position, destination)
+    if walk and finite(walk.east) and finite(walk.north) and finite(walk.yards) then
+        east, north = walk.east, walk.north
+        state.distance, state.straightDistance, state.walkingPath = walk.yards, state.distance, true
+        state.walkSeconds = state.distance / ns.TravelWalkSpeed()
+    end
     local facing = ns.ReadPublic(GetPlayerFacing)
     if not finite(facing) then state.status = "Direction unavailable"; return state end
     -- Facing is counterclockwise from north; map X goes east and map Y south.
@@ -387,6 +394,14 @@ function ns.UpdateNavigation()
     if nextStop then
         local nextWhat = peekInstruction(nextStop)
         local nextZone = nextStop.mapID and ns.MapName(nextStop.mapID)
+        -- For a quest in the log the game hands over a waypoint on the map the player stands on,
+        -- even when the work is two zones away. Naming that map said "Strange Pylons (Mulgore)" for
+        -- a quest in Shen'dralas. Where the quest's own zone is known, that is the zone to name.
+        if nextStop.kind == "q" and not nextStop.published and not nextStop.dungeonEntrance
+            and nextStop.mapID == (ns.profile and ns.profile.mapID) and ns.catalogue and ns.CatalogueQuest then
+            local quest = ns.CatalogueQuest(nextStop.id)
+            if quest and (quest.mapID or 0) > 0 and quest.mapID ~= nextStop.mapID then nextZone = ns.MapName(quest.mapID) end
+        end
         frame.peek:SetText("Next: " .. (nextWhat or nextStop.title or "Next step")
             .. (nextZone and (" (" .. nextZone .. ")") or ""))
         frame.peek:SetShown(true)

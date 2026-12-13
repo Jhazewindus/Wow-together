@@ -10,6 +10,258 @@ local xpIndexCatalogue, xpIndexQuests
 local questFollowers, questIDsByLevel, questXPByLevel = {}, {}, {}
 local emptyQuestIndex = {}
 
+-- Prerequisites this addon's data lacks or has wrong (QuestPrerequisiteCorrections.lua)
+-- are put right on the quest records themselves, once, as soon as the quest
+-- data is in memory. Everything that asks what comes before a quest then
+-- sees the corrected answer, with no change anywhere else.
+local correctedCatalogue
+
+-- A place from a generated list: map, x, y, name, creature, ID.
+local function listedPlace(fix, objective)
+    if type(fix) ~= "table" then return nil end
+    local creature = fix[5] == true
+    local point = {mapID = fix[1], x = fix[2], y = fix[3], name = fix[4], npc = creature or nil,
+        entityID = type(fix[6]) == "number" and fix[6] > 0 and fix[6] or nil,
+        entityType = creature and "npc" or "object", source = "QuestieDB"}
+    if objective then
+        point.action = creature and "kill" or "gather"
+        point.objectiveKey = (creature and "npc:" or "object:") .. tostring(fix[6] or 0)
+        point.legacyStepKey = "q:" .. tostring(fix[1]) .. ":" .. point.objectiveKey
+        point.quantityUnknown, point.locationSource = true, "QuestieDB: where most of them are"
+    end
+    if ns.ValidTravelPoint and not ns.ValidTravelPoint(point) then return nil end
+    return point
+end
+
+-- Quests the catalogue does not have at all (QuestAdditions.lua) become
+-- records of their own, shaped like the catalogue's, before anything reads
+-- the quest list.
+local function addMissingQuests(quests)
+    local added = 0
+    -- Only into the real quest data. A cut-down list (a test's, or a partial load) is left as it is:
+    -- these quests refer to others by ID and make no sense without the rest.
+    -- The public proxy carries the captured catalogue size without loading it.
+    -- Host fixtures and partial catalogues have no such marker and must not
+    -- pay for an extra full-table count before building the real indexes.
+    local catalogueCount = ns.catalogue and ns.catalogue.count
+    if type(catalogueCount) ~= "number" or catalogueCount < 1000 then ns.questsAdded = 0; return end
+    -- Quests that Polestar's dungeon pages have and the catalogue lacks join the same list.
+    local facts = ns.instanceFacts or {}
+    if type(facts.quests) == "table" then
+        ns.questAdditions = ns.questAdditions or {}
+        for id, add in pairs(facts.quests) do
+            if ns.questAdditions[id] == nil then ns.questAdditions[id] = add end
+        end
+    end
+    for id, add in pairs(ns.questAdditions or {}) do
+        if quests[id] == nil and type(add) == "table" and type(add.title) == "string" then
+            local all, any = {}, {}
+            for _, previous in ipairs(type(add.all) == "table" and add.all or {}) do if previous ~= id then all[#all + 1] = previous end end
+            for _, previous in ipairs(type(add.any) == "table" and add.any or {}) do if previous ~= id then any[#any + 1] = previous end end
+            local start, finish, objective = listedPlace(add.start), listedPlace(add.finish), listedPlace(add.objective, true)
+            quests[id] = {title = add.title, level = add.level or 0, minLevel = add.minLevel or 0, side = add.side or "Both",
+                categoryPath = add.category or "uncategorized", areaID = add.area or 0,
+                -- A quest with no zone of its own (a step of a class chain picked up in a city) is given no
+                -- map either: with one it founded a "leveling zone" of a single quest, named after the city.
+                mapID = (add.area or (add.category and add.category ~= "uncategorized")) and start and start.mapID or nil,
+                classMask = add.classes, raceMask = add.races, previousQuest = all[1], prerequisiteAll = #all > 1 and all or nil,
+                prerequisiteAny = #any > 0 and any or nil,
+                starts = start and {start} or {}, ends = finish and {finish} or {}, objectives = objective and {objective} or {},
+                prerequisitesRead = true, requirementSource = "QuestieDB", addedFromQuestieDB = true}
+            added = added + 1
+        end
+    end
+    ns.questsAdded = added
+    -- Facts about dungeons from Polestar's journal (InstanceFacts.lua), each only where this
+    -- addon's own data says nothing.
+    local fixed = {sides = 0, verified = 0, links = 0, starts = 0, listed = 0, entrances = 0}
+    for id, side in pairs(type(facts.sides) == "table" and facts.sides or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and quest.side ~= "Alliance" and quest.side ~= "Horde" and quest.side ~= "Both" and quest.side ~= "Neutral" then
+            quest.side, quest.sideFromPolestar = side, true
+            fixed.sides = fixed.sides + 1
+        end
+    end
+    for _, id in ipairs(type(facts.verified) == "table" and facts.verified or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and quest.prerequisitesRead ~= true then
+            quest.prerequisitesRead, quest.prerequisitesFromChain = true, true
+            fixed.verified = fixed.verified + 1
+        end
+    end
+    for id, earlier in pairs(type(facts.links) == "table" and facts.links or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(quest.previousQuest) ~= "number"
+            and not (type(quest.prerequisiteAll) == "table" and #quest.prerequisiteAll > 0)
+            and not (type(quest.prerequisiteAny) == "table" and #quest.prerequisiteAny > 0) then
+            quest.previousQuest, quest.prerequisitesUnverified = earlier, false
+            fixed.links = fixed.links + 1
+        end
+    end
+    for id, where in pairs(type(facts.places) == "table" and facts.places or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(where) == "table" then
+            for field, key in pairs({start = "starts", finish = "ends"}) do
+                local has = false
+                for _, point in ipairs(type(quest[key]) == "table" and quest[key] or {}) do
+                    if ns.ValidTravelPoint and ns.ValidTravelPoint(point) then has = true; break end
+                end
+                local place = not has and listedPlace(where[field])
+                if place then
+                    quest[key] = {place}
+                    fixed.places = (fixed.places or 0) + 1
+                end
+            end
+        end
+    end
+    for id, start in pairs(type(facts.starts) == "table" and facts.starts or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(start) == "table" then
+            quest.startKind = start[1]                          -- "inside" or "item"
+            quest.startItemID = start[1] == "item" and start[2] or nil
+            quest.startName = type(start[3]) == "string" and start[3] ~= "" and start[3] or nil
+            fixed.starts = fixed.starts + 1
+        end
+    end
+    local dungeons = ns.dungeonData and ns.dungeonData.dungeons
+    for key, ids in pairs(type(facts.lists) == "table" and facts.lists or {}) do
+        local info = type(dungeons) == "table" and dungeons[key]
+        if type(info) == "table" then
+            info.questIDs = type(info.questIDs) == "table" and info.questIDs or {}
+            local have = {}
+            for _, id in ipairs(info.questIDs) do have[id] = true end
+            for _, id in ipairs(ids) do
+                if not have[id] and quests[id] then info.questIDs[#info.questIDs + 1] = id; fixed.listed = fixed.listed + 1 end
+            end
+        end
+    end
+    for key, door in pairs(type(facts.entrances) == "table" and facts.entrances or {}) do
+        local info = type(dungeons) == "table" and dungeons[key]
+        if type(info) == "table" and type(door) == "table" then
+            local has = false
+            for _, point in ipairs(type(info.entrances) == "table" and info.entrances or {}) do
+                if ns.ValidTravelPoint and ns.ValidTravelPoint(point) then has = true; break end
+            end
+            local point = {mapID = door[1], x = door[2], y = door[3], name = info.name, source = "Polestar"}
+            if not has and (not ns.ValidTravelPoint or ns.ValidTravelPoint(point)) then
+                info.entrances = {point}
+                for _, other in ipairs(type(door.doors) == "table" and door.doors or {}) do
+                    info.entrances[#info.entrances + 1] = {mapID = other[1], x = other[2], y = other[3], name = info.name, source = "Polestar"}
+                end
+                fixed.entrances = fixed.entrances + 1
+            end
+        end
+    end
+    ns.instanceFactsApplied = fixed
+    -- The dungeons those belong to are told which game area they are.
+    for key, areas in pairs(ns.dungeonAreaAdditions or {}) do
+        local info = type(dungeons) == "table" and dungeons[key]
+        if type(info) == "table" and (type(info.areaIDs) ~= "table" or #info.areaIDs == 0) then info.areaIDs = areas end
+    end
+end
+
+local function applyPrerequisiteCorrections(quests)
+    addMissingQuests(quests)
+    local applied = 0
+    local sources = {ns.questPrerequisiteCorrections or {},
+        -- Then what Polestar's quest database adds for dungeon quests and access chains (InstanceFacts.lua).
+        type(ns.instanceFacts) == "table" and type(ns.instanceFacts.prerequisites) == "table" and ns.instanceFacts.prerequisites or {}}
+    for _, source in ipairs(sources) do
+    for id, fix in pairs(source) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(fix) == "table" then
+            local all, any = {}, {}
+            for _, previous in ipairs(type(fix.all) == "table" and fix.all or {}) do
+                if type(previous) == "number" and previous ~= id then all[#all + 1] = previous end
+            end
+            for _, previous in ipairs(type(fix.any) == "table" and fix.any or {}) do
+                if type(previous) == "number" and previous ~= id then any[#any + 1] = previous end
+            end
+            if #all > 0 or #any > 0 then
+                -- previousQuest is a hard requirement, so it is one of the "all" or nothing.
+                quest.previousQuest = all[1] or false
+                quest.prerequisiteAll = #all > 1 and all or {}
+                -- An empty "one of these" list would read as "one of nothing": false means there is none.
+                -- (nil would let the record's packed original show through again.)
+                quest.prerequisiteAny = #any > 0 and any or false
+                quest.prerequisiteCandidates = false
+                quest.prerequisitesCorrected = true
+                applied = applied + 1
+            end
+        end
+    end
+    end
+    ns.questPrerequisitesCorrected = applied
+    -- And where a quest is picked up, for quests with no position of their own (QuestStartCorrections.lua).
+    local placed = 0
+    for id, fix in pairs(ns.questStartCorrections or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(fix) == "table" then
+            local has = false
+            for _, point in ipairs(type(quest.starts) == "table" and quest.starts or {}) do
+                if ns.ValidTravelPoint and ns.ValidTravelPoint(point) then has = true; break end
+            end
+            local point = {mapID = fix[1], x = fix[2], y = fix[3], name = fix[4], npc = fix[5] == true or nil,
+                entityID = type(fix[6]) == "number" and fix[6] > 0 and fix[6] or nil, source = "QuestieDB"}
+            if not has and (not ns.ValidTravelPoint or ns.ValidTravelPoint(point)) then
+                quest.starts, quest.startsCorrected = {point}, true
+                placed = placed + 1
+            end
+        end
+    end
+    ns.questStartsCorrected = placed
+    local handIns = 0
+    for id, fix in pairs(ns.questEndCorrections or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(fix) == "table" then
+            local has = false
+            for _, point in ipairs(type(quest.ends) == "table" and quest.ends or {}) do
+                if ns.ValidTravelPoint and ns.ValidTravelPoint(point) then has = true; break end
+            end
+            local point = {mapID = fix[1], x = fix[2], y = fix[3], name = fix[4], npc = fix[5] == true or nil,
+                entityID = type(fix[6]) == "number" and fix[6] > 0 and fix[6] or nil,
+                entityType = fix[5] == true and "npc" or "object", source = "QuestieDB"}
+            if not has and (not ns.ValidTravelPoint or ns.ValidTravelPoint(point)) then
+                quest.ends, quest.endsCorrected = {point}, true
+                handIns = handIns + 1
+            end
+        end
+    end
+    ns.questEndsCorrected = handIns
+    -- And a place to go for the objective, for quests that had none.
+    local places = 0
+    for id, fix in pairs(ns.questObjectiveCorrections or {}) do
+        local quest = quests[id]
+        if type(quest) == "table" and type(fix) == "table" then
+            local has = type(quest.objectives) == "table" and #quest.objectives > 0
+            local creature = fix[5] == true
+            local point = {mapID = fix[1], x = fix[2], y = fix[3], name = fix[4], npc = creature or nil,
+                entityID = type(fix[6]) == "number" and fix[6] > 0 and fix[6] or nil,
+                entityType = creature and "npc" or "object", action = creature and "kill" or "gather",
+                objectiveKey = (creature and "npc:" or "object:") .. tostring(fix[6] or 0),
+                legacyStepKey = "q:" .. tostring(fix[1]) .. ":" .. (creature and "npc:" or "object:") .. tostring(fix[6] or 0),
+                quantityUnknown = true, locationSource = "QuestieDB: where most of them are"}
+            if not has and (not ns.ValidTravelPoint or ns.ValidTravelPoint(point)) then
+                quest.objectives, quest.objectivesCorrected = {point}, true
+                places = places + 1
+            end
+        end
+    end
+    ns.questObjectivesCorrected = places
+    ns.catalogueLocationRevision = (ns.catalogueLocationRevision or 0) + 1
+    xpIndexCatalogue = nil                              -- Anything indexed from the old links is built again.
+end
+
+function ns.CatalogueQuest(id)
+    local catalogue = ns.catalogue
+    local quests = catalogue and catalogue.quests       -- Reading this is what brings the quest data into memory.
+    if quests and correctedCatalogue ~= ns.catalogue then
+        correctedCatalogue = ns.catalogue
+        applyPrerequisiteCorrections(ns.catalogue.quests)
+    end
+    return quests and quests[id]
+end
+
 local function addCatalogueFollower(followers, previous, id)
     if previous and previous ~= id then
         followers[previous] = followers[previous] or {}
@@ -192,6 +444,16 @@ function ns.CatalogueBreadcrumbTargets(id)
     return targets
 end
 
+-- Whether `id` comes after `earlier` in a chain: directly or through up to six quests between.
+function ns.CatalogueQuestFollows(id, earlier, depth)
+    depth = depth or 0
+    if depth > 6 then return false end
+    for _, previous in ipairs(ns.CataloguePrerequisiteIDs(id) or {}) do
+        if previous == earlier or ns.CatalogueQuestFollows(previous, earlier, depth + 1) then return true end
+    end
+    return false
+end
+
 -- Only explicitly documented alternatives qualify. Matching titles alone must
 -- never suppress separate chain quests, repeatables or accepted work. The
 -- second result names the relation: "exclusive" or "breadcrumb".
@@ -205,6 +467,12 @@ local function alternativeTaken(id, key, query)
     if key ~= ns.self and (not member or member.syncPending or not member.activeRevision) then return end
     for _, other in ipairs(quest.exclusiveQuests or {}) do
         if active and active[other] or ns.CatalogueCompletion(key, other, query) == true then return other, "exclusive" end
+    end
+    -- Polestar's list of quests that close each other (QuestNotes.lua), for what the catalogue lacks.
+    -- A quest this one follows cannot be what closes it, whatever a list says.
+    for _, other in ipairs(ns.questClosedBy and ns.questClosedBy[id] or {}) do
+        if (active and active[other] or ns.CatalogueCompletion(key, other, query) == true)
+            and not ns.CatalogueQuestFollows(id, other) then return other, "closed" end
     end
     local targets = ns.CatalogueBreadcrumbTargets(id)
     if #targets == 0 or ns.CatalogueCompletion(key, id, query) == true then return end
@@ -270,30 +538,44 @@ function ns.CatalogueIdentityAllowed(id, profile)
     return true
 end
 
+-- A prerequisite this character can never do is not a prerequisite for them.
+-- Gahz'rilla (2770) is open to both factions but is recorded as following The
+-- Brassbolts Brothers (2769), which only the Alliance can take: a Horde
+-- character was told "Finish The Brassbolts Brothers first" for ever.
+local function cannotEverDo(previous, key)
+    local profile = (key == nil or key == ns.self) and ns.profile or ns.members and ns.members[key] and ns.members[key].profile
+    return type(profile) == "table" and ns.CatalogueQuest(previous) ~= nil and ns.CatalogueIdentityAllowed(previous, profile) == false
+end
+ns.CataloguePrerequisiteImpossible = cannotEverDo
+
 function ns.CataloguePrerequisitesAllowed(id, key, query)
     local quest = ns.CatalogueQuest(id)
     if not quest then return true end
     key = key or ns.self
     for _, previous in ipairs(quest.prerequisiteAll or {}) do
-        local complete = ns.CatalogueCompletion(key, previous, query)
+        local complete = cannotEverDo(previous, key) or ns.CatalogueCompletion(key, previous, query)
         if complete == nil then return nil, "Checking history for " .. ns.QuestTitle(previous) .. "." end
         if not complete then return false, "Finish " .. ns.QuestTitle(previous) .. " first." end
     end
     if quest.prerequisiteAny then
         local met, unknown, titles = false, false, {}
+        local possible = 0
         for _, previous in ipairs(quest.prerequisiteAny) do
-            local complete = ns.CatalogueCompletion(key, previous, query)
+            local impossible = cannotEverDo(previous, key)
+            if not impossible then possible = possible + 1 end
+            local complete = not impossible and ns.CatalogueCompletion(key, previous, query)
+            if impossible then complete = false end
             if complete == true then met = true end
             if complete == nil then unknown = true end
-            titles[#titles + 1] = ns.QuestTitle(previous)
+            if not impossible then titles[#titles + 1] = ns.QuestTitle(previous) end
         end
-        if not met then
+        if not met and possible > 0 then               -- If none of them can ever be done by this character, none is needed.
             local reason = (unknown and "Checking prerequisite history: " or "Finish a prerequisite first: ") .. table.concat(titles, " / ") .. "."
             if unknown then return nil, reason end
             return false, reason
         end
     end
-    if quest.previousQuest then
+    if quest.previousQuest and not cannotEverDo(quest.previousQuest, key) then
         local complete = ns.CatalogueCompletion(key or ns.self, quest.previousQuest, query)
         if complete == nil then return nil, "Checking history for " .. ns.QuestTitle(quest.previousQuest) .. "." end
         if not complete then return false, "Finish " .. ns.QuestTitle(quest.previousQuest) .. " first." end
@@ -347,6 +629,8 @@ function ns.CataloguePickupCheck(id, profile, key, query)
     local alternative, relation = alternativeTaken(id, key, query)
     if alternative and relation == "breadcrumb" then
         return false, "No longer offered: it only leads into " .. ns.QuestTitle(alternative) .. ", which is already underway or done.", "breadcrumb-superseded"
+    elseif alternative and relation == "closed" then
+        return false, "No longer offered: " .. ns.QuestTitle(alternative) .. ", which is already underway or done, closed it.", "closed-by-other"
     elseif alternative then return false, "Already following the alternative " .. ns.QuestTitle(alternative) .. "." end
     -- Neither shareability nor an opened turn-in dialog proves remote pickup.
     -- Actual beta offers can contradict an explicitly marked older-world

@@ -46,8 +46,10 @@ class DungeonLevelGateTests(unittest.TestCase):
                 relations.extend(int(i) for i in (child.prerequisiteAll or {}).values())
                 relations.extend(int(i) for i in (child.prerequisiteAny or {}).values())
                 self.assertIn(parent_id, relations)
+                c.ns.profile.faction = child.side if child.side in ('Alliance', 'Horde') else 'Alliance'
+                c.ns.profile.raceID = 1 if c.ns.profile.faction == 'Alliance' else 2
                 c.ns.profile.level = child_level
-                allowed, reason = c.ns.CataloguePrerequisitesAllowed(child_id, c.ns.self)
+                allowed, reason = c.ns.CatalogueAllowed(child_id, c.ns.profile, c.ns.self)
                 self.assertFalse(allowed)
                 self.assertIn(parent.title, reason)
 

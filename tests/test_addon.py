@@ -275,13 +275,27 @@ class Client:
     def drain(self, include_results=False):
         g = self.lua.globals()
         count = 0
+        drained_core_refresh = 0
         while len(g.timers):
             fn = g.timers[1]
             self.lua.eval('table.remove')(g.timers, 1)
             # Simulate the timer's elapsed time; the coalescing scheduler uses
             # GetTime to decide whether another event arrived during its quiet window.
             metadata = g.timerMetadata[fn]
+            # This host drain runs only timers that are due as part of the current event cycle.
+            # It does not advance three seconds repeatedly for the outdoor-position heartbeat.
+            if metadata is not None and metadata.label == 'timer:EntranceCapture':
+                g.timerMetadata[fn] = None
+                continue
             if metadata is not None and metadata.label == 'timer:Core:refresh':
+                # A refresh can enqueue a follow-up quiet-window callback as
+                # a scan result becomes available. Model that one continuation
+                # while leaving any self-rescheduling debounce ticks to the
+                # next simulated client event instead of making a timer loop.
+                if drained_core_refresh >= 2:
+                    g.timerMetadata[fn] = None
+                    continue
+                drained_core_refresh += 1
                 delay = metadata.delay or 0
                 if isinstance(g.clock, (int, float)):
                     g.clock = g.clock + delay

@@ -566,6 +566,10 @@ function ns.GuideStepPresentation(stop, facts, guide, route, state)
         or isTravel and presentationTravelAction(stop, goal) or ns.StopInstruction(goal, facts)
     local title = text(goal.title) or text(stop.title) or "Current task"
     local why = decision and decision.specificBenefit and decision.why or nil
+    -- A note about this objective, or a warning that this pickup closes another quest. It takes
+    -- the card's second line when the route has nothing specific to say there, and is always
+    -- in the tooltip in full.
+    local tip = not isTravel and not complete and ns.QuestTip and ns.QuestTip(goal) or nil
     local departure = stop.travelLeg and (stop.travelLeg.method == "ship" or stop.travelLeg.method == "zeppelin"
         or stop.travelLeg.method == "tram" or stop.travelLeg.method == "taxi")
     local locationStop = isTravel and stop.travelLeg and (departure and stop.travelLeg.from or stop.travelLeg.to) or goal
@@ -591,6 +595,7 @@ function ns.GuideStepPresentation(stop, facts, guide, route, state)
         addDetail("Done resumes your guide")
     else
         addDetail(ns.QuestGroupWarning(goal.id))
+        if tip and why then details[#details + 1], seen[tip] = tip, true end      -- In full: a tip cut short misleads.
         local localName = ns.profile and ns.profile.name or ns.ReadPublic(UnitName, "player")
         local namedPlayer = type(goal.forPlayer) == "string" and text(goal.forPlayer)
         local forSelf = goal.memberKey == ns.self or namedPlayer and type(localName) == "string"
@@ -626,7 +631,7 @@ function ns.GuideStepPresentation(stop, facts, guide, route, state)
         .. (decision.confidence and (" • " .. decision.confidence) or "")
         .. (decision.estimated and " • estimated" or "") .. ".")
     return {kind = kind, icon = icon, title = title, stepLine = capped(statusLineForGuide(guide, route, goal, status), 110),
-        what = capped(what, 70), progress = facts.progress, why = capped(why, 110), status = status,
+        what = capped(what, 70), progress = facts.progress, why = capped(why or tip, 110), tip = tip, status = status,
         statusColor = statusColor, time = presentationTime(state), location = location, then_ = thenText,
         travel = travel and string.gsub(string.gsub(travel, "^%s+", ""), "%s+$", "") or nil,
         hint = rawHint,
@@ -664,6 +669,7 @@ function ns.GuidePresentationTooltipLines(presentation, includeCard)
             mark(presentation.why); mark(presentation.status)
         else add(presentation.why); add(presentation.status) end
     end
+    add(presentation.tip)
     add(presentation.then_)
     if not presentation.then_ then add(presentation.location) end
     add(presentation.travel)

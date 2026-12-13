@@ -51,7 +51,7 @@ class AlcazDungeonCoverageTests(unittest.TestCase):
                 self.assertFalse(quest.get('ends'))
                 self.assertFalse(quest.get('previousQuest'))
 
-    def test_alcaz_level_gate_and_unknown_prerequisite_are_both_reported(self):
+    def test_alcaz_level_gate_and_captured_start_are_both_reported(self):
         c = shipped(45)
         c.ns.profile.faction = 'Alliance'
         c.ns.profile.raceID = 1
@@ -62,11 +62,11 @@ class AlcazDungeonCoverageTests(unittest.TestCase):
         group = groups(c)['alcaz-prison']
         guide = c.ns.DungeonGuide(group, 96772)
         route = c.ns.BuildDungeonRoute(guide, False, False)
-        self.assertEqual(len(route.stops), 0)
-        self.assertIn('pickup location for The Dragon\'s Journal is not mapped yet', route.pendingReason)
-        later = {int(step.id): step for step in route.later.values()}
-        self.assertIn(96772, later)
-        self.assertIn('pickup location for The Dragon\'s Journal is not mapped yet', later[96772].reason)
+        self.assertEqual(len(route.stops), 1)
+        self.assertEqual((route.stops[1].kind, route.stops[1].id, route.stops[1].entityID),
+                         ('a', 96772, 20735))
+        self.assertEqual(route.stops[1].npcName, "Archmage Lan'dalock")
+        self.assertTrue(c.ns.CatalogueQuest(96772).objectiveLocationsIncomplete)
 
     def test_scarlet_guide_routes_razorfen_kraul_prequest_before_hearts_of_zeal(self):
         # Hearts of Zeal (1113) is the Scarlet objective; Going, Going, Guano!

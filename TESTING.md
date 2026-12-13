@@ -1,5 +1,33 @@
 # Wow Together — friend test script
 
+## 0.8.129 dungeon and quest data update
+
+**In-game verification:** None. These features have only host-test evidence; the
+simulation does not verify native quest offers, protected actions, terrain,
+map pins or visual layout.
+
+Please check in WoW Forever:
+
+1. At level 36, open Krol'dok Stronghold and start its lead-up. Confirm the page
+   explains that the dungeon quests open later, the route starts at a quest you
+   can take, and the arrow advances through each step. Also verify the level-20
+   refusal is clear and the button is disabled.
+2. Follow The Drowned City's chain and accept The Coldbringer's Eye at Sutara
+   Plainstalker. The quest should not send you back to Sutara before its dungeon
+   work is complete. Walk into a dungeon without a learned door and export
+   `/wt research`; confirm one anonymous `dungeon-entrance` event carries the
+   build, instance ID, map and coordinates.
+3. With QuestieDB, Attune and Polestar installed separately, compare their
+   displayed quest starts, access chains and walking arrow. Then gather at a
+   known herb/ore node and fish at a marked pool; confirm node positions and
+   pool labels match the live client. Repeat with each companion absent.
+
+**Host checks:** the dungeon walkthrough audit simulates both factions and all
+listed dungeons; unit tests exercise the Questie/Attune bridges, data tables,
+entrance export, lead-up logic, Riverglades held-back quests and gathering
+routes. `/wt probe` reports data/bridge status and entrance counts.
+
+
 ## Gold sessions, prices and auction scan
 
 1. Farm for ten minutes, press **Stop**, reload, and confirm the session is
