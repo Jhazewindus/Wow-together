@@ -957,6 +957,8 @@ establish actual WoW Forever API, protected-action or rendering compatibility.
                 archive.write(source, 'WowTogether/third-party/polestar/' + name)
         for name in ('build_quest_dataset.py', 'supplement_quest_data.py', 'build_elite_spawns.py', 'pack_data.py', 'quest_enrichment.py', 'legacy_quest_facts.py', 'collect_quest_entities.py',
                      'forever_map_geometry.py', 'quest_event_areas.py', 'lua_data_literal.py', 'forever_beta_facts.py',
+                     'forever_zone_inventory.json', 'forever_zone_inventory.py', 'forever_zone_manifest.json',
+                     'forever_zone_source.py', 'forever_zone_quests.json', 'forever_zones.py',
                      'quest_observation_facts.py', 'capture_quest_pages.py', 'audit_quest_guides.py', 'audit_quest_flow.py',
                      'import_professions.py', 'import_warcraftdb.py', 'import_wowhead.py', 'import_travel_network.py', 'import_guide_services.py', 'import_dungeons.py', 'import_dungeon_journal.py', 'import_dungeon_positions.py',
                      'audit_dungeon_loot.py', 'capture_dungeon_loot.py', 'import_vanilla_loot.py', 'dungeon_encounters.json', 'dungeon_fact_corrections.json',

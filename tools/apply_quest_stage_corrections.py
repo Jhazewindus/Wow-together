@@ -10,8 +10,9 @@ import json
 from pathlib import Path
 
 from build_quest_dataset import own_lua
-from import_warcraftdb import apply_corrections, apply_riverglades_zone, apply_stage_corrections
+from import_warcraftdb import apply_corrections, apply_riverglades_zone, apply_stage_corrections, riverglades_zone_summary
 from pack_data import quest_code
+from forever_zones import apply_zone_refresh
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,8 +37,11 @@ def apply(directory):
     riverglades_source = apply_riverglades_zone(catalogue['quests'])
     apply_corrections(catalogue['quests'], allow_partial_additions=False)
     stage_changes = apply_stage_corrections(catalogue['quests'])
+    reviewed_changes = {i for i, q in catalogue['quests'].items() if i not in before or q != before[i]}
+    old_raids = catalogue.get('raidQuestIDs')
+    zone_source, catalogue['raidQuestIDs'] = apply_zone_refresh(catalogue['quests'])
     changed = sorted(i for i, q in catalogue['quests'].items() if i not in before or q != before[i])
-    if not changed:
+    if not changed and old_raids == catalogue['raidQuestIDs']:
         return []
     catalogue['count'] = len(catalogue['quests'])
     code = quest_code(catalogue, own_lua(path, 'questEntities'),
@@ -63,9 +67,16 @@ def apply(directory):
     reviewed = sorted(set(metadata.get('reviewed_stage_corrections', [])) | set(stage_changes))
     metadata['reviewed_stage_corrections'] = reviewed
     coverage['reviewed_stage_corrections'] = reviewed
-    metadata['reviewed_quest_corrections'] = sorted(set(metadata.get('reviewed_quest_corrections', [])) | set(changed))
-    metadata['riverglades_source'] = riverglades_source
-    coverage['riverglades_source'] = riverglades_source
+    metadata['reviewed_quest_corrections'] = sorted(set(metadata.get('reviewed_quest_corrections', [])) | reviewed_changes)
+    metadata['forever_zone_refresh'] = coverage['forever_zone_refresh'] = zone_source
+    metadata['repeatable_quests'] = sum(q.get('repeatable') is True for q in records.values())
+    # Keep the original addition counts, but measure locations after enrichment.
+    initial = metadata.get('riverglades_source', riverglades_source)
+    riverglades_source.update(riverglades_zone_summary(records))
+    for key in ('added', 'updated'):
+        if key in initial:
+            riverglades_source[key] = initial[key]
+    metadata['riverglades_source'] = coverage['riverglades_source'] = riverglades_source
     sweep_path = ROOT / 'research/dungeon-prerequisite-sweep-2026-11-28.json'
     if sweep_path.is_file():
         sweep = json.loads(sweep_path.read_text())

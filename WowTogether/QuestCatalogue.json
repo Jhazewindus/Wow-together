@@ -1,6 +1,6 @@
 {
   "captured": "2026-11-08",
-  "count": 5512,
+  "count": 5951,
   "detailed_quests": 569,
   "zones": [
     "battlegrounds/alterac-valley",
@@ -155,14 +155,14 @@
     }
   ],
   "detail_requests_stopped_after_denials": true,
-  "with_starters": 4588,
-  "with_objectives": 2180,
-  "with_turnins": 4766,
-  "with_series": 978,
-  "with_prerequisites": 2683,
-  "repeatable_quests": 639,
-  "unverified_prerequisites": 827,
-  "incomplete_objective_locations": 1450,
+  "with_starters": 5000,
+  "with_objectives": 2464,
+  "with_turnins": 5175,
+  "with_series": 1030,
+  "with_prerequisites": 2868,
+  "repeatable_quests": 657,
+  "unverified_prerequisites": 873,
+  "incomplete_objective_locations": 1493,
   "area_ui_maps": {
     "40": 1436,
     "17": 1413,
@@ -15707,20 +15707,17 @@
       "Horde": 65,
       "Both": 33
     },
-    "pickups": 161,
+    "pickups": 166,
     "turnins": 163,
-    "objectives": 54,
+    "objectives": 92,
     "verifiedPrerequisites": 48,
     "incompleteQuestIDs": [
-      93787,
       93971,
       94532,
       94533,
       94535,
       94556,
       94614,
-      94615,
-      94617,
       94618,
       94668,
       94669,
@@ -15739,7 +15736,6 @@
       94842,
       94843,
       94857,
-      94858,
       94861,
       94877,
       94879,
@@ -15747,7 +15743,6 @@
       94884,
       94885,
       94886,
-      94887,
       94888,
       94889,
       94890,
@@ -15833,7 +15828,6 @@
       95951,
       95955,
       95961,
-      95975,
       95982,
       95983,
       95984,
@@ -15867,5 +15861,12 @@
     "seriesUnresolved": [
       94680
     ]
+  },
+  "forever_zone_refresh": {
+    "captured": "2026-12-15",
+    "questieCommit": "4896d15ad43f98f68a4c39979f45f07ba0bc7cd7",
+    "inventory": "forever_zone_inventory.json",
+    "scope": "Forever outdoor zones, quest lines, dungeons, battleground references and the Hyjal Summit and Barrow Deeps raid lists",
+    "records": 505
   }
 }

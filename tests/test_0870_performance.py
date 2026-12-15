@@ -16,9 +16,14 @@ class RouteGeometryCacheTests(unittest.TestCase):
 
         fingerprint = digest("|".join(":".join(str(stop[key]) for key in
             ("id", "kind", "mapID", "x", "y", "guideStep")) for stop in guide.fixedPlan.values()))
-        self.assertEqual(fingerprint, "23e340b303d82134d078f3a66cddfcb2d34fc7a38b8d8c2df1a80aed13e469b5")
+        self.assertEqual(fingerprint, "ea8be4ef47f297d73ac53c9400ec4b436aef8d0b07ffac67284bf9dfe0311841")
         planned_quests = [int(stop['id']) for stop in guide.fixedPlan.values() if stop['kind'] == 'q']
         self.assertIn(98430, planned_quests)  # Questie now supplies its Mulgore starter.
+        self.assertIn(98477, planned_quests)  # Unstable Magic
+        # A Donation of Runecloth follows the wool, silk and mageweave hand-ins.
+        steps = [(stop.id, stop.kind) for stop in guide.fixedPlan.values()]
+        for earlier in (99196, 99197, 99198):
+            self.assertLess(steps.index((earlier, 't')), steps.index((99199, 'a')))
 
         cache = guide.optimization.geometryCache
         self.assertGreater(cache.calls, 0)

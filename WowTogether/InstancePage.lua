@@ -353,8 +353,18 @@ function ns.ShowInstancePage(instance, note)
         if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "WowTogetherInstancePage") end
     end
     local frame = ns.instancePage
-    local group = instance.ids and instance.definition ~= nil and instance or (instance.ids and instance) or nil
-    frame.instance = {key = instance.key, name = instance.name, ids = instance.ids or {}, group = group,
+    local group = instance.ids and instance or nil
+    local ids = instance.ids or {}
+    if not group then
+        -- Read only this raid's list from the optional quest package. Keep
+        -- the raid separate from the dungeon planner and its entrance.
+        local index = ns.catalogue and ns.catalogue.raidQuestIDs
+        local listed = type(index) == "table" and index[instance.key]
+        for _, id in ipairs(type(listed) == "table" and listed or {}) do
+            if ns.CatalogueQuest(id) then ids[#ids + 1] = id end
+        end
+    end
+    frame.instance = {key = instance.key, name = instance.name, ids = ids, group = group,
         subtitle = group and ns.DungeonOverviewSummary(group) ~= "" and ns.DungeonOverviewSummary(group)
             or ("Level " .. tostring(instance.level or "?") .. (instance.where and (" • " .. instance.where) or "") .. (instance.note and (". " .. instance.note) or ""))}
     frame.instance.note = type(note) == "string" and note or nil

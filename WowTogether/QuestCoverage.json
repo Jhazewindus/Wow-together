@@ -7,12 +7,12 @@
     "https://github.com/Questie/QuestieDB"
   ],
   "summary": {
-    "count": 5512,
+    "count": 5951,
     "detailed_quests": 569,
-    "with_starters": 4588,
-    "with_objectives": 2180,
-    "with_turnins": 4766,
-    "with_prerequisites": 2683,
+    "with_starters": 5000,
+    "with_objectives": 2464,
+    "with_turnins": 5175,
+    "with_prerequisites": 2868,
     "entities": {
       "object": 7044,
       "npc": 13418,
@@ -29,13 +29,12 @@
       "missing_quest_ids": []
     },
     "Unknown category": {
-      "quests": 5,
+      "quests": 4,
       "pickups": 2,
       "objectives": 2,
       "turnins": 2,
       "complete_locations": 2,
       "missing_quest_ids": [
-        92521,
         93594,
         98471
       ]
@@ -75,10 +74,10 @@
       ]
     },
     "battlegrounds/arathi-basin": {
-      "quests": 48,
-      "pickups": 36,
+      "quests": 50,
+      "pickups": 38,
       "objectives": 4,
-      "turnins": 36,
+      "turnins": 38,
       "complete_locations": 10,
       "missing_quest_ids": [
         8080,
@@ -118,26 +117,35 @@
         8442,
         8443,
         8565,
-        8566
+        8566,
+        96915,
+        96916
       ]
     },
     "battlegrounds/darkspear-islands": {
-      "quests": 22,
-      "pickups": 5,
+      "quests": 33,
+      "pickups": 16,
       "objectives": 0,
-      "turnins": 5,
-      "complete_locations": 0,
+      "turnins": 16,
+      "complete_locations": 1,
       "missing_quest_ids": [
+        96917,
         98887,
         98888,
         98889,
+        98890,
         98891,
+        98892,
         98893,
+        98894,
         98895,
         98896,
         98897,
+        98898,
         98899,
+        98900,
         98901,
+        98902,
         98903,
         98904,
         98905,
@@ -149,7 +157,10 @@
         98912,
         98913,
         98914,
-        98915
+        98915,
+        98916,
+        98917,
+        98919
       ]
     },
     "battlegrounds/reuse-old-scarlet-monastery": {
@@ -163,10 +174,10 @@
       ]
     },
     "battlegrounds/warsong-gulch": {
-      "quests": 42,
-      "pickups": 24,
+      "quests": 44,
+      "pickups": 26,
       "objectives": 0,
-      "turnins": 24,
+      "turnins": 26,
       "complete_locations": 0,
       "missing_quest_ids": [
         7788,
@@ -210,7 +221,9 @@
         8567,
         8568,
         8569,
-        8570
+        8570,
+        96913,
+        96914
       ]
     },
     "classes/druid": {
@@ -571,11 +584,11 @@
       ]
     },
     "dungeons/city-of-dalaran": {
-      "quests": 8,
-      "pickups": 7,
-      "objectives": 2,
-      "turnins": 7,
-      "complete_locations": 0,
+      "quests": 10,
+      "pickups": 9,
+      "objectives": 3,
+      "turnins": 9,
+      "complete_locations": 2,
       "missing_quest_ids": [
         92456,
         92457,
@@ -588,7 +601,7 @@
       ]
     },
     "dungeons/dire-maul": {
-      "quests": 38,
+      "quests": 40,
       "pickups": 10,
       "objectives": 3,
       "turnins": 9,
@@ -629,7 +642,9 @@
         8949,
         8950,
         8967,
-        8990
+        8990,
+        98685,
+        98830
       ]
     },
     "dungeons/excavation-site-wetlands": {
@@ -681,13 +696,14 @@
       ]
     },
     "dungeons/kroldok-stronghold": {
-      "quests": 13,
+      "quests": 15,
       "pickups": 3,
       "objectives": 0,
       "turnins": 3,
       "complete_locations": 0,
       "missing_quest_ids": [
         94968,
+        94969,
         94972,
         94973,
         94974,
@@ -699,6 +715,7 @@
         94984,
         94997,
         94998,
+        95056,
         96771
       ]
     },
@@ -990,16 +1007,18 @@
       ]
     },
     "eastern-kingdoms/alterac-mountains": {
-      "quests": 24,
-      "pickups": 22,
-      "objectives": 13,
-      "turnins": 22,
-      "complete_locations": 20,
+      "quests": 29,
+      "pickups": 28,
+      "objectives": 14,
+      "turnins": 27,
+      "complete_locations": 23,
       "missing_quest_ids": [
         92434,
         93689,
-        95534,
-        99192
+        98529,
+        99192,
+        99194,
+        99195
       ]
     },
     "eastern-kingdoms/alterac-valley": {
@@ -1023,11 +1042,11 @@
       "missing_quest_ids": []
     },
     "eastern-kingdoms/arathi-highlands": {
-      "quests": 56,
-      "pickups": 50,
-      "objectives": 33,
-      "turnins": 53,
-      "complete_locations": 48,
+      "quests": 60,
+      "pickups": 54,
+      "objectives": 34,
+      "turnins": 57,
+      "complete_locations": 52,
       "missing_quest_ids": [
         636,
         8384,
@@ -1040,11 +1059,11 @@
       ]
     },
     "eastern-kingdoms/badlands": {
-      "quests": 44,
-      "pickups": 42,
-      "objectives": 26,
-      "turnins": 44,
-      "complete_locations": 40,
+      "quests": 48,
+      "pickups": 46,
+      "objectives": 30,
+      "turnins": 48,
+      "complete_locations": 44,
       "missing_quest_ids": [
         708,
         715,
@@ -1068,25 +1087,28 @@
       ]
     },
     "eastern-kingdoms/blasted-lands": {
-      "quests": 26,
-      "pickups": 26,
-      "objectives": 20,
-      "turnins": 26,
-      "complete_locations": 26,
-      "missing_quest_ids": []
+      "quests": 40,
+      "pickups": 40,
+      "objectives": 26,
+      "turnins": 40,
+      "complete_locations": 39,
+      "missing_quest_ids": [
+        96799
+      ]
     },
     "eastern-kingdoms/burning-steppes": {
-      "quests": 24,
-      "pickups": 24,
-      "objectives": 18,
-      "turnins": 24,
-      "complete_locations": 19,
+      "quests": 26,
+      "pickups": 25,
+      "objectives": 19,
+      "turnins": 25,
+      "complete_locations": 20,
       "missing_quest_ids": [
         4463,
         4481,
         4482,
         4483,
-        4484
+        4484,
+        82060
       ]
     },
     "eastern-kingdoms/crafting": {
@@ -1259,45 +1281,46 @@
       ]
     },
     "eastern-kingdoms/dun-morogh": {
-      "quests": 64,
-      "pickups": 62,
-      "objectives": 34,
-      "turnins": 64,
-      "complete_locations": 57,
+      "quests": 73,
+      "pickups": 70,
+      "objectives": 42,
+      "turnins": 72,
+      "complete_locations": 62,
       "missing_quest_ids": [
         5841,
         7673,
         7674,
         7675,
         7676,
+        93733,
         95217,
-        98423
+        97018,
+        97188,
+        98423,
+        99209
       ]
     },
     "eastern-kingdoms/duskwood": {
       "quests": 100,
       "pickups": 99,
-      "objectives": 32,
+      "objectives": 35,
       "turnins": 99,
-      "complete_locations": 91,
+      "complete_locations": 94,
       "missing_quest_ids": [
         81733,
         81734,
         81735,
-        81736,
-        81737,
-        81738,
         81739,
         81740,
         98447
       ]
     },
     "eastern-kingdoms/eastern-plaguelands": {
-      "quests": 109,
-      "pickups": 82,
+      "quests": 117,
+      "pickups": 88,
       "objectives": 52,
-      "turnins": 108,
-      "complete_locations": 58,
+      "turnins": 114,
+      "complete_locations": 64,
       "missing_quest_ids": [
         5149,
         5206,
@@ -1349,15 +1372,17 @@
         9225,
         9226,
         9227,
-        9228
+        9228,
+        89340,
+        89381
       ]
     },
     "eastern-kingdoms/elwynn-forest": {
-      "quests": 78,
-      "pickups": 74,
-      "objectives": 41,
-      "turnins": 75,
-      "complete_locations": 71,
+      "quests": 84,
+      "pickups": 80,
+      "objectives": 47,
+      "turnins": 81,
+      "complete_locations": 76,
       "missing_quest_ids": [
         5805,
         7677,
@@ -1365,15 +1390,16 @@
         7961,
         7962,
         91753,
-        95771
+        95771,
+        97170
       ]
     },
     "eastern-kingdoms/hillsbrad-foothills": {
-      "quests": 56,
-      "pickups": 56,
-      "objectives": 38,
-      "turnins": 56,
-      "complete_locations": 49,
+      "quests": 57,
+      "pickups": 57,
+      "objectives": 39,
+      "turnins": 57,
+      "complete_locations": 50,
       "missing_quest_ids": [
         515,
         540,
@@ -1385,11 +1411,11 @@
       ]
     },
     "eastern-kingdoms/ironforge": {
-      "quests": 84,
-      "pickups": 82,
+      "quests": 87,
+      "pickups": 86,
       "objectives": 22,
-      "turnins": 82,
-      "complete_locations": 42,
+      "turnins": 86,
+      "complete_locations": 44,
       "missing_quest_ids": [
         4512,
         7342,
@@ -1431,7 +1457,8 @@
         9004,
         9005,
         9006,
-        95817,
+        77690,
+        84186,
         95818
       ]
     },
@@ -1457,33 +1484,32 @@
       ]
     },
     "eastern-kingdoms/redridge-mountains": {
-      "quests": 42,
-      "pickups": 41,
-      "objectives": 25,
-      "turnins": 42,
-      "complete_locations": 39,
+      "quests": 45,
+      "pickups": 44,
+      "objectives": 26,
+      "turnins": 45,
+      "complete_locations": 40,
       "missing_quest_ids": [
         95816,
         98247,
-        98387
+        98387,
+        100362,
+        100363
       ]
     },
     "eastern-kingdoms/riverglades": {
       "quests": 176,
-      "pickups": 161,
-      "objectives": 54,
+      "pickups": 166,
+      "objectives": 92,
       "turnins": 163,
-      "complete_locations": 29,
+      "complete_locations": 35,
       "missing_quest_ids": [
-        93787,
         93971,
         94532,
         94533,
         94535,
         94556,
         94614,
-        94615,
-        94617,
         94618,
         94668,
         94669,
@@ -1502,7 +1528,6 @@
         94842,
         94843,
         94857,
-        94858,
         94861,
         94877,
         94879,
@@ -1510,7 +1535,6 @@
         94884,
         94885,
         94886,
-        94887,
         94888,
         94889,
         94890,
@@ -1596,7 +1620,6 @@
         95951,
         95955,
         95961,
-        95975,
         95982,
         95983,
         95984,
@@ -1625,16 +1648,17 @@
       ]
     },
     "eastern-kingdoms/searing-gorge": {
-      "quests": 31,
-      "pickups": 30,
-      "objectives": 22,
-      "turnins": 31,
-      "complete_locations": 27,
+      "quests": 33,
+      "pickups": 31,
+      "objectives": 23,
+      "turnins": 32,
+      "complete_locations": 28,
       "missing_quest_ids": [
         4450,
         7704,
         7737,
-        8241
+        8241,
+        93163
       ]
     },
     "eastern-kingdoms/shadowfang-keep": {
@@ -1665,11 +1689,11 @@
       "missing_quest_ids": []
     },
     "eastern-kingdoms/stormwind-city": {
-      "quests": 88,
-      "pickups": 84,
-      "objectives": 23,
-      "turnins": 87,
-      "complete_locations": 79,
+      "quests": 91,
+      "pickups": 87,
+      "objectives": 24,
+      "turnins": 90,
+      "complete_locations": 82,
       "missing_quest_ids": [
         137,
         373,
@@ -1683,11 +1707,11 @@
       ]
     },
     "eastern-kingdoms/stranglethorn-vale": {
-      "quests": 130,
-      "pickups": 108,
-      "objectives": 80,
-      "turnins": 109,
-      "complete_locations": 98,
+      "quests": 139,
+      "pickups": 118,
+      "objectives": 84,
+      "turnins": 118,
+      "complete_locations": 106,
       "missing_quest_ids": [
         338,
         349,
@@ -1710,6 +1734,7 @@
         8553,
         8554,
         9266,
+        83934,
         95384,
         95748,
         95770,
@@ -1724,27 +1749,25 @@
       ]
     },
     "eastern-kingdoms/swamp-of-sorrows": {
-      "quests": 28,
-      "pickups": 26,
-      "objectives": 14,
-      "turnins": 26,
-      "complete_locations": 21,
+      "quests": 30,
+      "pickups": 28,
+      "objectives": 17,
+      "turnins": 28,
+      "complete_locations": 25,
       "missing_quest_ids": [
         3374,
-        93176,
         93429,
         93430,
         93464,
-        93585,
-        93663
+        93585
       ]
     },
     "eastern-kingdoms/the-hinterlands": {
-      "quests": 45,
-      "pickups": 45,
-      "objectives": 31,
-      "turnins": 45,
-      "complete_locations": 45,
+      "quests": 49,
+      "pickups": 49,
+      "objectives": 35,
+      "turnins": 49,
+      "complete_locations": 49,
       "missing_quest_ids": []
     },
     "eastern-kingdoms/thoradins-wall": {
@@ -1756,17 +1779,19 @@
       "missing_quest_ids": []
     },
     "eastern-kingdoms/tirisfal-glades": {
-      "quests": 66,
-      "pickups": 65,
-      "objectives": 44,
-      "turnins": 66,
-      "complete_locations": 61,
+      "quests": 71,
+      "pickups": 70,
+      "objectives": 49,
+      "turnins": 71,
+      "complete_locations": 64,
       "missing_quest_ids": [
         5847,
         96896,
+        97203,
         99134,
         99141,
-        99144
+        99144,
+        99208
       ]
     },
     "eastern-kingdoms/undercity": {
@@ -1783,11 +1808,11 @@
       ]
     },
     "eastern-kingdoms/western-plaguelands": {
-      "quests": 92,
-      "pickups": 91,
+      "quests": 94,
+      "pickups": 93,
       "objectives": 47,
-      "turnins": 91,
-      "complete_locations": 77,
+      "turnins": 93,
+      "complete_locations": 79,
       "missing_quest_ids": [
         5051,
         5166,
@@ -1818,19 +1843,14 @@
       ]
     },
     "eastern-kingdoms/wetlands": {
-      "quests": 66,
-      "pickups": 65,
-      "objectives": 30,
-      "turnins": 65,
-      "complete_locations": 59,
+      "quests": 68,
+      "pickups": 67,
+      "objectives": 37,
+      "turnins": 67,
+      "complete_locations": 66,
       "missing_quest_ids": [
         462,
-        88756,
-        88757,
-        98208,
-        98221,
-        98246,
-        98293
+        98221
       ]
     },
     "kalimdor/abyssal-sands": {
@@ -1846,9 +1866,9 @@
     "kalimdor/ashenvale": {
       "quests": 82,
       "pickups": 77,
-      "objectives": 38,
+      "objectives": 39,
       "turnins": 80,
-      "complete_locations": 69,
+      "complete_locations": 70,
       "missing_quest_ids": [
         908,
         909,
@@ -1861,16 +1881,15 @@
         6922,
         79090,
         79098,
-        98027,
-        98417
+        98027
       ]
     },
     "kalimdor/azshara": {
-      "quests": 45,
-      "pickups": 32,
-      "objectives": 12,
-      "turnins": 32,
-      "complete_locations": 27,
+      "quests": 97,
+      "pickups": 83,
+      "objectives": 42,
+      "turnins": 84,
+      "complete_locations": 75,
       "missing_quest_ids": [
         3381,
         3383,
@@ -1889,7 +1908,11 @@
         6822,
         6824,
         7486,
-        8729
+        8729,
+        86747,
+        88812,
+        89228,
+        91610
       ]
     },
     "kalimdor/blackmaw-hold": {
@@ -1918,11 +1941,11 @@
       ]
     },
     "kalimdor/darnassus": {
-      "quests": 29,
-      "pickups": 28,
-      "objectives": 7,
-      "turnins": 28,
-      "complete_locations": 20,
+      "quests": 33,
+      "pickups": 32,
+      "objectives": 11,
+      "turnins": 32,
+      "complete_locations": 22,
       "missing_quest_ids": [
         3622,
         3785,
@@ -1932,15 +1955,17 @@
         7671,
         7672,
         7800,
-        7801
+        7801,
+        97074,
+        99205
       ]
     },
     "kalimdor/desolace": {
-      "quests": 89,
-      "pickups": 70,
-      "objectives": 43,
-      "turnins": 69,
-      "complete_locations": 49,
+      "quests": 91,
+      "pickups": 72,
+      "objectives": 45,
+      "turnins": 71,
+      "complete_locations": 51,
       "missing_quest_ids": [
         1277,
         1367,
@@ -1985,11 +2010,11 @@
       ]
     },
     "kalimdor/durotar": {
-      "quests": 67,
-      "pickups": 61,
-      "objectives": 39,
-      "turnins": 62,
-      "complete_locations": 55,
+      "quests": 69,
+      "pickups": 63,
+      "objectives": 41,
+      "turnins": 64,
+      "complete_locations": 57,
       "missing_quest_ids": [
         785,
         807,
@@ -2006,11 +2031,11 @@
       ]
     },
     "kalimdor/dustwallow-marsh": {
-      "quests": 70,
-      "pickups": 55,
-      "objectives": 24,
-      "turnins": 55,
-      "complete_locations": 54,
+      "quests": 76,
+      "pickups": 61,
+      "objectives": 29,
+      "turnins": 61,
+      "complete_locations": 60,
       "missing_quest_ids": [
         1,
         1203,
@@ -2031,11 +2056,11 @@
       ]
     },
     "kalimdor/felwood": {
-      "quests": 87,
-      "pickups": 83,
-      "objectives": 37,
-      "turnins": 83,
-      "complete_locations": 43,
+      "quests": 92,
+      "pickups": 88,
+      "objectives": 38,
+      "turnins": 88,
+      "complete_locations": 47,
       "missing_quest_ids": [
         996,
         998,
@@ -2080,15 +2105,16 @@
         5890,
         5891,
         6131,
-        8470
+        8470,
+        93925
       ]
     },
     "kalimdor/feralas": {
-      "quests": 78,
-      "pickups": 78,
-      "objectives": 39,
-      "turnins": 78,
-      "complete_locations": 67,
+      "quests": 87,
+      "pickups": 83,
+      "objectives": 42,
+      "turnins": 82,
+      "complete_locations": 71,
       "missing_quest_ids": [
         2941,
         2942,
@@ -2100,39 +2126,96 @@
         3841,
         3842,
         3843,
-        4267
+        4267,
+        95555,
+        97270,
+        97271,
+        99233,
+        99234
       ]
     },
     "kalimdor/moonglade": {
-      "quests": 8,
-      "pickups": 8,
-      "objectives": 3,
-      "turnins": 8,
-      "complete_locations": 7,
+      "quests": 11,
+      "pickups": 11,
+      "objectives": 4,
+      "turnins": 11,
+      "complete_locations": 10,
       "missing_quest_ids": [
         5526
       ]
     },
+    "kalimdor/mount-hyjal": {
+      "quests": 177,
+      "pickups": 168,
+      "objectives": 102,
+      "turnins": 170,
+      "complete_locations": 139,
+      "missing_quest_ids": [
+        90854,
+        91564,
+        91696,
+        92009,
+        92016,
+        92101,
+        92169,
+        92189,
+        92328,
+        92433,
+        92521,
+        92593,
+        93510,
+        93747,
+        93830,
+        94504,
+        95108,
+        95316,
+        95769,
+        96077,
+        96131,
+        96301,
+        96303,
+        96351,
+        96494,
+        96666,
+        97119,
+        98969,
+        98970,
+        98974,
+        98979,
+        98981,
+        99004,
+        99020,
+        99025,
+        99036,
+        99039,
+        99042
+      ]
+    },
     "kalimdor/mulgore": {
-      "quests": 61,
-      "pickups": 59,
-      "objectives": 37,
-      "turnins": 59,
-      "complete_locations": 56,
+      "quests": 70,
+      "pickups": 68,
+      "objectives": 41,
+      "turnins": 68,
+      "complete_locations": 60,
       "missing_quest_ids": [
         774,
         5844,
         76160,
         76240,
-        99197
+        98476,
+        98477,
+        99197,
+        99198,
+        99199,
+        99200
       ]
     },
     "kalimdor/orgrimmar": {
-      "quests": 94,
-      "pickups": 90,
-      "objectives": 27,
-      "turnins": 92,
-      "complete_locations": 45,
+      "quests": 104,
+      "pickups": 100,
+      "objectives": 33,
+      "turnins": 102,
+      "complete_locations": 50,
       "missing_quest_ids": [
         81,
         802,
@@ -2182,7 +2265,12 @@
         9019,
         9020,
         9021,
-        9022
+        9022,
+        84194,
+        95821,
+        97194,
+        99201,
+        99204
       ]
     },
     "kalimdor/ruttheran-village": {
@@ -2194,11 +2282,11 @@
       "missing_quest_ids": []
     },
     "kalimdor/shendralas": {
-      "quests": 19,
-      "pickups": 7,
-      "objectives": 4,
-      "turnins": 12,
-      "complete_locations": 4,
+      "quests": 31,
+      "pickups": 17,
+      "objectives": 11,
+      "turnins": 23,
+      "complete_locations": 10,
       "missing_quest_ids": [
         92841,
         92847,
@@ -2214,7 +2302,13 @@
         93122,
         93125,
         93129,
-        93188
+        93188,
+        93362,
+        93450,
+        93451,
+        93606,
+        93609,
+        99258
       ]
     },
     "kalimdor/silithus": {
@@ -2298,11 +2392,11 @@
       ]
     },
     "kalimdor/stonetalon-mountains": {
-      "quests": 52,
-      "pickups": 51,
-      "objectives": 33,
-      "turnins": 52,
-      "complete_locations": 49,
+      "quests": 53,
+      "pickups": 52,
+      "objectives": 34,
+      "turnins": 53,
+      "complete_locations": 50,
       "missing_quest_ids": [
         1073,
         1079,
@@ -2310,11 +2404,11 @@
       ]
     },
     "kalimdor/tanaris": {
-      "quests": 95,
-      "pickups": 87,
-      "objectives": 41,
-      "turnins": 90,
-      "complete_locations": 62,
+      "quests": 105,
+      "pickups": 95,
+      "objectives": 43,
+      "turnins": 99,
+      "complete_locations": 67,
       "missing_quest_ids": [
         654,
         1157,
@@ -2348,7 +2442,12 @@
         8765,
         8766,
         8921,
-        8924
+        8924,
+        84137,
+        84138,
+        84213,
+        96912,
+        97536
       ]
     },
     "kalimdor/teldrassil": {
@@ -2365,16 +2464,15 @@
       ]
     },
     "kalimdor/the-barrens": {
-      "quests": 119,
-      "pickups": 117,
-      "objectives": 72,
-      "turnins": 118,
-      "complete_locations": 110,
+      "quests": 120,
+      "pickups": 118,
+      "objectives": 74,
+      "turnins": 119,
+      "complete_locations": 112,
       "missing_quest_ids": [
         859,
         882,
         3924,
-        4021,
         6543,
         95819,
         96339,
@@ -2383,17 +2481,17 @@
       ]
     },
     "kalimdor/thousand-needles": {
-      "quests": 71,
-      "pickups": 67,
-      "objectives": 30,
-      "turnins": 68,
-      "complete_locations": 65,
+      "quests": 73,
+      "pickups": 68,
+      "objectives": 31,
+      "turnins": 69,
+      "complete_locations": 67,
       "missing_quest_ids": [
         1099,
         1174,
         1192,
         4323,
-        98069,
+        81987,
         98156
       ]
     },
@@ -2418,11 +2516,11 @@
       ]
     },
     "kalimdor/ungoro-crater": {
-      "quests": 53,
-      "pickups": 52,
-      "objectives": 35,
-      "turnins": 52,
-      "complete_locations": 48,
+      "quests": 59,
+      "pickups": 58,
+      "objectives": 40,
+      "turnins": 58,
+      "complete_locations": 54,
       "missing_quest_ids": [
         3845,
         3885,
@@ -2432,18 +2530,22 @@
       ]
     },
     "kalimdor/winterspring": {
-      "quests": 57,
-      "pickups": 57,
-      "objectives": 29,
-      "turnins": 57,
-      "complete_locations": 51,
+      "quests": 67,
+      "pickups": 65,
+      "objectives": 34,
+      "turnins": 64,
+      "complete_locations": 57,
       "missing_quest_ids": [
         975,
         5063,
         5067,
         5068,
         5124,
-        8471
+        8471,
+        84212,
+        96265,
+        96266,
+        97235
       ]
     },
     "map:2521 / Published zone 16593": {
@@ -2464,13 +2566,16 @@
       ]
     },
     "map:2521 / Zephras Isle": {
-      "quests": 109,
-      "pickups": 109,
-      "objectives": 73,
-      "turnins": 109,
-      "complete_locations": 108,
+      "quests": 115,
+      "pickups": 113,
+      "objectives": 77,
+      "turnins": 113,
+      "complete_locations": 111,
       "missing_quest_ids": [
-        92474
+        92474,
+        93161,
+        97029,
+        97205
       ]
     },
     "miscellaneous/epic": {
@@ -2760,6 +2865,18 @@
         8730
       ]
     },
+    "raids/hyjal-summit": {
+      "quests": 3,
+      "pickups": 0,
+      "objectives": 0,
+      "turnins": 0,
+      "complete_locations": 0,
+      "missing_quest_ids": [
+        93314,
+        99600,
+        99602
+      ]
+    },
     "raids/molten-core": {
       "quests": 8,
       "pickups": 2,
@@ -2897,6 +3014,17 @@
         8791
       ]
     },
+    "raids/the-barrow-deeps": {
+      "quests": 2,
+      "pickups": 0,
+      "objectives": 0,
+      "turnins": 1,
+      "complete_locations": 0,
+      "missing_quest_ids": [
+        97267,
+        97273
+      ]
+    },
     "raids/zulgurub": {
       "quests": 86,
       "pickups": 10,
@@ -2988,7 +3116,7 @@
       ]
     },
     "uncategorized": {
-      "quests": 267,
+      "quests": 266,
       "pickups": 170,
       "objectives": 144,
       "turnins": 172,
@@ -3032,7 +3160,6 @@
         7069,
         7681,
         7682,
-        7790,
         7838,
         7869,
         7870,
@@ -17174,20 +17301,17 @@
       "Horde": 65,
       "Both": 33
     },
-    "pickups": 161,
+    "pickups": 166,
     "turnins": 163,
-    "objectives": 54,
+    "objectives": 92,
     "verifiedPrerequisites": 48,
     "incompleteQuestIDs": [
-      93787,
       93971,
       94532,
       94533,
       94535,
       94556,
       94614,
-      94615,
-      94617,
       94618,
       94668,
       94669,
@@ -17206,7 +17330,6 @@
       94842,
       94843,
       94857,
-      94858,
       94861,
       94877,
       94879,
@@ -17214,7 +17337,6 @@
       94884,
       94885,
       94886,
-      94887,
       94888,
       94889,
       94890,
@@ -17300,7 +17422,6 @@
       95951,
       95955,
       95961,
-      95975,
       95982,
       95983,
       95984,
@@ -17334,5 +17455,12 @@
     "seriesUnresolved": [
       94680
     ]
+  },
+  "forever_zone_refresh": {
+    "captured": "2026-12-15",
+    "questieCommit": "4896d15ad43f98f68a4c39979f45f07ba0bc7cd7",
+    "inventory": "forever_zone_inventory.json",
+    "scope": "Forever outdoor zones, quest lines, dungeons, battleground references and the Hyjal Summit and Barrow Deeps raid lists",
+    "records": 505
   }
 }

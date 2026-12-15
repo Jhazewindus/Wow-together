@@ -359,6 +359,8 @@ def build(args):
             current['retainedPriorSnapshotFields']=retained
             prior_snapshot_fields+=len(retained)
             prior_snapshot_quests+=1
+    from forever_zones import apply_zone_refresh
+    zone_source, raid_ids = apply_zone_refresh(records)
     # Importing a whole factual item database must not make the game load
     # thousands of unrelated loot tables. Retain every item used by a quest,
     # including starters/provided items and all of their actual source facts.
@@ -380,7 +382,7 @@ def build(args):
     from pack_data import quest_code
     catalogue={'source':BASE+'/list/quests', 'detailSource':'https://www.wowhead.com/forever/quests',
         'captured':datetime.date.today().isoformat(), 'clientBuild':args.client_build or previous.get('clientBuild'),
-        'count':len(records), 'quests':records}
+        'count':len(records), 'quests':records, 'raidQuestIDs':raid_ids}
     lua_output = ROOT/'WowTogether_QuestData' if output.resolve() == (ROOT/'WowTogether').resolve() else output
     lua_output.mkdir(parents=True, exist_ok=True)
     (lua_output/'QuestCatalogue.lua').write_text(quest_code(catalogue, runtime_entities,
@@ -394,7 +396,7 @@ def build(args):
         entities={k:len(v) for k,v in runtime_entities.items()},source_entities={k:len(v) for k,v in entities.items()},additional_map_joins=joins,legacy_fallback=legacy_stats,
         forever_npc_geography=poi_source,forever_beta_facts=beta_source,community_coordinate_facts=community_source,
         warcraftdb_native_maps=native_maps,tester_corrections=corrections,reviewed_stage_corrections=stage_corrections,
-        riverglades_source=riverglades_source,
+        riverglades_source=riverglades_source,forever_zone_refresh=zone_source,
         prior_snapshot_fallback={'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
             'quests_with_retained_fields':prior_snapshot_quests,'retained_fields':prior_snapshot_fields,
             'rule':'current facts take precedence; prior reviewed fields fill omissions'})
@@ -418,7 +420,7 @@ def build(args):
         else:row['missing_quest_ids'].append(ident)
     report={'captured':summary['captured'],'sources':['https://forever.warcraftdb.com','https://www.wowhead.com/forever',SOURCE],
         'summary':{k:summary[k] for k in ('count','detailed_quests','with_starters','with_objectives','with_turnins','with_prerequisites','entities')},
-        'zones':dict(sorted(coverage.items())),'unavailable_details':previous.get('unavailable_details',[]),
+        'forever_zone_refresh':zone_source,'zones':dict(sorted(coverage.items())),'unavailable_details':previous.get('unavailable_details',[]),
         'quest_capture':json.loads((args.quest_cache/'capture.json').read_text()) if (args.quest_cache/'capture.json').exists() else {},
         'entity_capture':json.loads((args.entity_cache/'capture.json').read_text()) if (args.entity_cache/'capture.json').exists() else {},
         'legacy_fallback':legacy_stats,'forever_beta_facts':beta_source,'community_coordinate_facts':community_source,

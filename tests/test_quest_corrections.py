@@ -119,7 +119,7 @@ class AddedQuestTests(unittest.TestCase):
         return [quest for quest in self.groups[key].ids.values() if self.c.ns.DungeonQuestRelevant(quest) is True]
 
     def test_the_three_dungeons_that_had_no_quests_have_them_now(self):
-        self.assertEqual(self.c.ns.questsAdded, 151)                                # 49 from QuestieDB, 102 from Polestar.
+        self.assertEqual(self.c.ns.questsAdded, 145)  # Six former additions now have full Mount Hyjal records.
         self.assertEqual(len(self.relevant('blackmaw-hold')), 10)                  # The Reliquary of Tyr is a class quest, now known as one.
         self.assertEqual(len(self.relevant('alcaz-prison')), 10)
         shapers = next(key for key in self.groups if 'shaper' in key)
