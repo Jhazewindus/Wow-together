@@ -63,6 +63,12 @@ def walk(level, key, limit=220, faction='Horde'):
             g.logAdd(quest)
         elif kind == 't':
             g.logRemove(quest); g.finished[quest] = True; g.ready[quest] = None
+        elif stop.dungeonEntrance and stop.starterItemID:
+            # Simulate looting the item and accepting its quest. Only a
+            # subsequent hand-in can unlock the next pickup.
+            if g.inLog(quest): last = 'sent back for an accepted starter item'; break
+            g.logAdd(quest)
+            g.ready[quest] = True
         elif kind == 'q':
             # A quest with several objectives has several such stops, and this stand-in for the game
             # has no objective-by-objective progress: the second time, the quest is simply handed in.

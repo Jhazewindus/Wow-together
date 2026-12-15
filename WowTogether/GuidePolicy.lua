@@ -545,6 +545,13 @@ local function levelingValue(id, query)
     if zoneFinishing == nil then zoneFinishing = ns.GuideZoneFinishing(activeGuide, nil, nil, query) end
     if zoneFinishing then
         if ns.active[id] ~= nil then
+            -- A normal on-level quest can be a single step. Near the end
+            -- of a bracket, the chain score alone would mark that step as
+            -- low value immediately after the player accepted it.
+            if not ns.Option("xpModel") and (quest.level or 0) >= preferredFloor(level)
+                and (quest.level or 0) <= level + 3 then
+                return true, "Finish the quest already in your log."
+            end
             local activeChain = ns.ChainValue(id, query)
             if activeChain and activeChain.baseline and not activeChain.included and not activeChain.committed then
                 activeChain.inLogLowValue = true

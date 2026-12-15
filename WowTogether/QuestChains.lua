@@ -12,7 +12,7 @@ local function chooseBranch(ids, query)
     for _, id in ipairs(ids) do
         local quest, active = ns.CatalogueQuest(id), ns.active[id]
         if quest and not ns.GuideQuestSkipped(id) and (active or
-            ns.CatalogueIdentityAllowed(id, ns.profile) == true
+            not ns.IsRetiredQuest(id) and ns.CatalogueIdentityAllowed(id, ns.profile) == true
             and ns.CatalogueClassCategoryAllowed(id, ns.profile) ~= false
             and not ns.CatalogueAlternativeTaken(id, ns.self, query)
             and ns.PickupOfferEvidence(ns.self, id) ~= false) then
@@ -50,6 +50,11 @@ function ns.QuestChainParents(id, query)
     for _, previous in ipairs(quest.prerequisiteAll or {}) do add(previous) end
     for _, previous in ipairs(ns.LearnedPrerequisiteIDs(id)) do add(previous) end
     if quest.prerequisiteAny and #quest.prerequisiteAny > 0 then
+        -- A hand-in already required by this very quest also satisfies
+        -- its one-of group. Don't send the player for a second variant.
+        for _, previous in ipairs(quest.prerequisiteAny) do
+            if seen[previous] then return parents end
+        end
         local chosen = chooseBranch(quest.prerequisiteAny, query)
         if chosen then
             add(chosen)
@@ -97,8 +102,11 @@ function ns.QuestChainAction(id, query)
     if ns.active[id] then
         if ns.readyToTurnIn[id] or ns.QuestProgressReady(ns.self, id) then
             local stop = ns.RouteStop(ns.CatalogueRecord(id), ns.self)
-            local destination = stop and stop.kind == "t" and place({name = stop.targetName or stop.npcName, mapID = stop.mapID})
-                or place(quest.ends and quest.ends[1])
+            local finish = quest.ends and quest.ends[1]
+            local destination = stop and stop.kind == "t" and place({
+                name = ns.SafeTitle(stop.targetName) or ns.SafeTitle(stop.npcName)
+                    or finish and stop.mapID == finish.mapID and finish.name,
+                mapID = stop.mapID}) or place(finish)
             return destination and "Turn in to " .. destination or "Check your quest log for the hand-in.", true
         end
         local progress = ns.ProgressForMember(ns.self, id)

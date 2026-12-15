@@ -303,7 +303,7 @@ local function draw(frame)
     frame.collect:SetShown(group ~= nil or hasAccessRoute)
     if group then
         frame.collect.caption:SetText("Start quest route")
-        frame.collect:SetEnabled(counts.open + counts.active + counts.ready > 0)
+        frame.collect:SetEnabled(instance.preview and not instance.preview.refused)
         frame.collect:SetScript("OnClick", function()
             if ns.RouteInCombat() then return end
             local started, why = ns.ShowDungeonQuests(group, true)
@@ -421,16 +421,25 @@ function ns.ShowInstancePage(instance, note)
     return true
 end
 
--- Keep the page current while it is open.
+-- Coalesce quest events for the two views. A quest accepted while its
+-- details are open should no longer show the earlier pickup or refusal.
+local function refreshQuestViews()
+    ns.instancePageQueued = nil
+    ns.RefreshInstancePage()
+    ns.RefreshQuestDetails()
+end
+
 for _, event in ipairs({"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_WATCH_UPDATE", "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED"}) do
     ns.On(event, function()
-        if ns.instancePage and ns.instancePage:IsShown() and not ns.instancePageQueued then
+        if not ns.instancePageQueued and (ns.instancePage and ns.instancePage:IsShown()
+            or ns.questDetails and ns.questDetails:IsShown()) then
             ns.instancePageQueued = true
-            ns.After("timer:InstancePage", 0.5, function() ns.instancePageQueued = nil; ns.RefreshInstancePage() end)
+            ns.After("timer:InstancePage", 0.5, refreshQuestViews)
         end
     end)
 end
 
 ns.On("PLAYER_REGEN_ENABLED", function()
     if ns.instancePage and ns.instancePage.refreshPending then ns.RefreshInstancePage() end
+    if ns.questDetails and ns.questDetails.refreshPending then ns.RefreshQuestDetails() end
 end)

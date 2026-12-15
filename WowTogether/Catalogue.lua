@@ -940,6 +940,10 @@ end
 local function chainLinks(window, id, query)
     local info = {}
     local lead = ns.QuestLeadIn(id, nil, info, query)
+    if ns.QuestieFillStart and not ns.active[id] and ns.Completed(id, query) ~= true then
+        ns.QuestieFillStart(id)
+        for _, parent in ipairs(lead) do if not ns.active[parent] then ns.QuestieFillStart(parent) end end
+    end
     local nextID, action = ns.QuestChainNext(id, lead, query)
     local heading = nextID ~= id and ns.QuestTitle(nextID) .. "  •  " or ""
     window.nextStep:SetText(heading .. action)
@@ -966,6 +970,7 @@ local function chainLinks(window, id, query)
         local state = ns.active[target] and ((ns.readyToTurnIn[target] or ns.QuestProgressReady(ns.self, target))
             and "Turn in" or "In your log") or level and ("Lv " .. level)
         row.target = target
+        ns.UIButtonTone(row, target == nextID)
         row.caption:SetText(prefix .. ns.QuestTitle(target) .. (state and "  •  " .. state or ""))
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -y)
@@ -984,12 +989,8 @@ local function chainLinks(window, id, query)
     return y, info.truncated
 end
 
-function ns.ShowQuestDetails(id, navigating)
-    if ns.RouteInCombat() then return false end
+local function drawQuestDetails(window, id)
     local quest = ns.CatalogueQuest(id)
-    local window = ns.questDetails or createQuestDetails()
-    ns.questDetails = window
-    if not navigating then window.history = {} end
     window.questID = id
     window.back:SetShown(#window.history > 0)
     window.title:SetText(ns.QuestTitle(id))
@@ -1016,7 +1017,11 @@ function ns.ShowQuestDetails(id, navigating)
             if reason then lines[#lines + 1] = reason end
         end
         for _, item in ipairs(quest.requiredItems or {}) do
-            lines[#lines + 1] = "Bring " .. item.quantity .. " × " .. item.name .. (item.buyable and " • Check vendor stock." or "")
+            local known = not item.quantityUnknown and ns.GuideInteger(item.quantity) and item.quantity > 0
+            local name = ns.SafeTitle(item.name) or (item.itemID and "item " .. item.itemID) or "the required item"
+            lines[#lines + 1] = "Bring " .. (known and item.quantity .. " × " or "") .. name
+                .. (known and "" or " • Check the quantity in your quest log.")
+                .. (item.buyable and " • Check vendor stock." or "")
         end
         if quest.ends and quest.ends[1] and quest.ends[1].name then lines[#lines + 1] = "Return to " .. quest.ends[1].name end
         if quest.objectiveAlternatives then lines[#lines + 1] = "The guide chooses one of several locations per objective." end
@@ -1031,6 +1036,23 @@ function ns.ShowQuestDetails(id, navigating)
     end
     window.body:SetText(table.concat(lines, "\n\n"))
     window.content:SetHeight(math.max(365, y + window.body:GetStringHeight() + 12))
+end
+
+function ns.RefreshQuestDetails()
+    local window = ns.questDetails
+    if not window or not window:IsShown() then return end
+    if ns.RouteInCombat() then window.refreshPending = true; return end
+    window.refreshPending = nil
+    -- Refresh in place. Do not steal focus or reset the scroll position.
+    drawQuestDetails(window, window.questID)
+end
+
+function ns.ShowQuestDetails(id, navigating)
+    if ns.RouteInCombat() then return false end
+    local window = ns.questDetails or createQuestDetails()
+    ns.questDetails = window
+    if not navigating or not window.history then window.history = {} end
+    drawQuestDetails(window, id)
     window.scroll:SetVerticalScroll(0)
     window:Show()
     window:Raise()

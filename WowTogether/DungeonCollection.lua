@@ -452,6 +452,15 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         if complete(id) then return true end
         if visiting[id] then return false end
         if byID[id] ~= nil then return byID[id] end
+        if not ns.CatalogueQuest(id) then
+            -- A known relation can outlive its source record. Keep the
+            -- requirement, but do not manufacture a stop or lose a sibling.
+            local title = ns.QuestTitle(id)
+            local reason = "Check your quest log for " .. title .. ". Its location is unknown."
+            later[#later + 1] = {id = id, title = title, reason = reason}
+            pendingReason, byID[id] = pendingReason or reason, false
+            return false
+        end
         -- Accepting the quest is stronger evidence than a previous missing
         -- offer or a pickup that was deferred when the route was planned.
         if ns.active[id] then guide.collectionDeferred[id] = nil end
@@ -559,8 +568,10 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
             elseif ns.DungeonEntryKey() == prerequisiteGroup.key then
                 instruction = "Loot " .. itemSource.item .. " from " .. itemSource.source .. " in " .. prerequisiteGroup.name .. "."
             end
-            if instruction or not identityReady or not parentsReady or ns.GuideQuestSkipped(id) then
+            if instruction or not identityReady or not parentsReady or ns.GuideQuestSkipped(id)
+                or ns.PickupOfferEvidence(ns.self, id) == false then
                 local why = instruction or eligibilityReason(id) or ("Check the requirements for " .. record.title .. ".")
+                if instruction and guide.pickupQuestID then blockReason = instruction end
                 pendingReason = pendingReason or why
                 later[#later + 1] = {id = id, title = record.title, reason = why}
                 visiting[id], byID[id] = nil, false
@@ -570,7 +581,7 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
             if point then
                 stages[1] = {id = id, mapID = point.mapID, x = point.x, y = point.y, kind = "q",
                     action = "travel", dungeonEntrance = true, dungeonKey = prerequisiteGroup.key,
-                    published = point.published, planned = true,
+                    published = point.published, planned = true, starterItemID = itemSource.itemID,
                     label = "Enter " .. prerequisiteGroup.name .. " and loot " .. itemSource.item .. " from " .. itemSource.source,
                     title = prerequisiteGroup.name}
             end
