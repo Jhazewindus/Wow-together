@@ -94,10 +94,11 @@ local function build(instance, query)
             end
             local nextID, action, available, source
             if state ~= "done" then nextID, action, available, source = ns.QuestChainNext(id, lead, query) end
-            -- A drop inside this run is useful to know about, but there is
-            -- no pickup route to take before entering the dungeon.
+            -- The planner visits another dungeon for a prerequisite item
+            -- only. An item for the run itself is collected inside.
+            local canRoute = goal and available == true and (not source or nextID ~= id and source.key ~= key)
             quests[#quests + 1] = {kind = "quest", id = id, state = state, lead = lead,
-                nextID = nextID, action = action, available = goal and available == true and (not source or source.key ~= key),
+                nextID = nextID, action = action, available = canRoute,
                 party = ns.QuestiePartyLine and ns.QuestiePartyLine(id) or nil}
         end
     end
