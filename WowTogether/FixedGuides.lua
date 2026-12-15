@@ -61,6 +61,26 @@ local function stages(record)
     return result
 end
 
+-- A running zone guide can grow when a quest enters the log or the player
+-- reaches its required level. Keep the existing step numbers (including
+-- skipped steps and previews). The new records already have parents before
+-- children, and the progress pass still checks each pickup against the log.
+function ns.ExtendFixedGuidePlan(plan, records, first)
+    local extended = {}
+    for index, stop in ipairs(plan) do extended[index] = stop end
+    -- This runs in the progress refresh. Use the published or already
+    -- resolved positions. Searching legacy world spawns belongs to the
+    -- cooperative planner when compiling a full guide.
+    for index = first, #records do
+        local record = records[index]
+        for _, stop in ipairs(stages(record)) do
+            stop.guideStep = #extended + 1
+            extended[stop.guideStep] = stop
+        end
+    end
+    return extended
+end
+
 local function distance(a, b, metrics)
     -- Missing objective geography is a data gap, not a distant destination.
     -- Use this quest's last published place for ordering only; never give an

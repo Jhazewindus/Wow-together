@@ -91,27 +91,6 @@ def main(faction='Horde'):
             print(f"{group.name:26s} no {faction} quests listed"); continue
         ns = c.ns
         unexplained = []
-        def waits_on_unmapped_prerequisite(quest_id, seen=None):
-            seen = seen or set()
-            if quest_id in seen: return False
-            seen.add(quest_id)
-            record = ns.CatalogueQuest(quest_id)
-            if not record: return True
-            parents = []
-            if isinstance(record.previousQuest, (int, float)) and record.previousQuest > 0:
-                parents.append(int(record.previousQuest))
-            for field in ('prerequisiteAll', 'prerequisiteAny'):
-                values = getattr(record, field, None)
-                if values:
-                    parents.extend(int(value) for value in values.values() if isinstance(value, (int, float)) and value > 0)
-            for parent in set(parents):
-                if ns.Completed(parent): continue
-                earlier = ns.CatalogueQuest(parent)
-                if not earlier: return True
-                starts = earlier.starts
-                if not starts or not any(ns.ValidTravelPoint(point) for point in starts.values()): return True
-                if waits_on_unmapped_prerequisite(parent, seen): return True
-            return False
         for quest in left:
             record = ns.CatalogueQuest(quest)
             point = record.starts and record.starts[1]
@@ -121,12 +100,7 @@ def main(faction='Horde'):
             # Waiting on another quest of this dungeon that starts inside or from an item is how it should be,
             # and so is a stepping-stone quest that is no longer offered once what it leads to is underway.
             waits_on_inside = any(str(ns.QuestTitle(other)) in str(why) for other in left if other != quest)
-            # A mapped pickup is not actionable when its own required chain
-            # reaches an earlier quest whose pickup is still unknown. Keep it
-            # under Later; do not call the deliberately unmapped chain a route
-            # dead end or invent a location for it.
-            waiting_on_unknown_source = waits_on_unmapped_prerequisite(quest)
-            if outside and not waits_on_inside and not waiting_on_unknown_source and 'No longer offered' not in str(why):
+            if outside and not waits_on_inside and 'No longer offered' not in str(why):
                 unexplained.append(f"{quest} {record.title}: has a pickup position but was never picked up ({why})")
         flag = 'DEAD END' if unexplained else 'clean'
         if unexplained: dead += 1

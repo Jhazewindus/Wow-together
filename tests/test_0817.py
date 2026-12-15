@@ -171,18 +171,23 @@ class DungeonDataTests(unittest.TestCase):
         self.assertLess(parent_pickup, parent_return)
         self.assertLess(parent_return, child_pickup)
 
-    def test_stockade_chain_keeps_the_unmapped_unsent_letter_source_under_later(self):
+    def test_stockade_chain_routes_the_unsent_letter_item_drop_to_the_deadmines(self):
         c = shipped(30)
         c.ns.profile.faction, c.ns.profile.raceID = 'Alliance', 1
         guide = guide_for(c, groups(c)['the-stockade'])
         route = c.ns.BuildDungeonRoute(guide, False, False)
         steps = list(route.stops.values())
-        self.assertFalse(any(stop.id == 373 and stop.dungeonKey == 'the-deadmines' for stop in steps))
-        later = {int(step.id): step for step in route.later.values()}
-        self.assertIn(373, later)
-        self.assertIn('An Unsent Letter', later[373].reason)
-        self.assertIn('Edwin VanCleef', later[373].reason)
-        self.assertIn('not mapped yet', later[373].reason)
+        item_drop = next(i for i, stop in enumerate(steps)
+                         if stop.id == 373 and stop.dungeonKey == 'the-deadmines')
+        item_return = next(i for i, stop in enumerate(steps) if stop.id == 373 and stop.kind == 't')
+        next_pickup = next(i for i, stop in enumerate(steps) if stop.id == 389 and stop.kind == 'a')
+        stockade_entry = next(i for i, stop in enumerate(steps)
+                              if stop.dungeonEntrance and stop.dungeonKey == 'the-stockade')
+        self.assertIn('An Unsent Letter', steps[item_drop].label)
+        self.assertIn('Edwin VanCleef', steps[item_drop].label)
+        self.assertLess(item_drop, item_return)
+        self.assertLess(item_return, next_pickup)
+        self.assertLess(next_pickup, stockade_entry)
 
     def test_item_with_an_alternative_outside_source_is_not_assigned_to_a_dungeon(self):
         c = shipped(30)

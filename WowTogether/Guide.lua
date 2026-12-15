@@ -497,6 +497,13 @@ function ns.ShowGuideOnMap(guide, localOnly)
     ns.waitingPartyRoute = nil
     local route = prepared or guide and ns.BuildGuideRoute(guide, true)
     local first = route and route.stops[1]
+    -- Check the cooperative planner's result before replacing a live route.
+    -- A confirmed drop inside the instance can have instructions but no pin.
+    if not first and guide and guide.mode == "dungeon" and guide.pickupQuestID and not ns.resumingGuide then
+        ns.guideAction = route and route.pendingReason or "Check the quest details for the next step."
+        if guide.dungeon then ns.ShowInstancePage(guide.dungeon, ns.guideAction) end
+        return false
+    end
     if not first and not (guide and (guide.fullGuide or guide.mode == "travel" or guide.mode == "dungeon")) then
         ns.guideAction = guide and ns.GuideSelectionHasSkips(guide)
             and "Remaining guide steps are skipped. Reset guide skips in settings to restore them."

@@ -28,7 +28,7 @@ function ns.DungeonEntryKey()
     end
 end
 
-local function complete(id) return ns.Completed(id) == true and not ns.active[id] end
+local function complete(id, query) return not ns.active[id] and ns.Completed(id, query) == true end
 local function pointKey(p)
     return string.format("%d:%.5f:%.5f", p.mapID, p.x, p.y)
 end
@@ -58,13 +58,13 @@ end
 -- `ahead`: the quest counts even though the character is below its level.
 -- Used when none of a dungeon's quests can be taken yet, so that the quests
 -- which lead up to them can be started now.
-local function eligibleIdentity(id, ahead)
+local function eligibleIdentity(id, ahead, query)
     local q = ns.CatalogueQuest(id)
     return q and ns.DungeonQuestRelevant(id) == true
         and (ahead or ns.active[id] or (q.minLevel or q.level or 255) <= (ns.profile.level or 0)
-            or ns.PickupOfferEvidence(ns.self, id) == true and ns.CatalogueAllowed(id, ns.profile, ns.self) == true)
+            or ns.PickupOfferEvidence(ns.self, id) == true and ns.CatalogueAllowed(id, ns.profile, ns.self, query) == true)
         and not ns.GuideQuestSkipped(id)
-        and not ns.CatalogueAlternativeTaken(id, ns.self)
+        and not ns.CatalogueAlternativeTaken(id, ns.self, query)
 end
 
 local function eligiblePrerequisiteIdentity(id)
@@ -82,51 +82,53 @@ local function eligibilityReason(id)
     return reason
 end
 
-local function itemStartDungeon(id)
+-- Only name a dungeon if every possible source agrees. A single outside
+-- spawn or an unknown source means the entrance would be misleading.
+function ns.QuestItemDungeon(id)
     local quest = ns.CatalogueQuest(id)
-    for _, reference in ipairs(quest and quest.startRefs or {}) do
-        if reference.entityType == "item" and ns.GuideInteger(reference.entityID) then
-            local item = ns.questEntities and ns.questEntities.item
-                and ns.questEntities.item[reference.entityID]
-            local matchedGroup, matchedSource, ambiguousSource = nil, nil, false
-            for _, source in ipairs(item and item.sources or {}) do
-                local sources = ns.questEntities and ns.questEntities[source.entityType]
-                local entity = sources and sources[source.entityID]
-                if source.action == "loot" or source.action == "gather" then
-                    local sourceAreas = entity and entity.sourceAreaIDs or {}
-                    if #sourceAreas == 0 then
-                        ambiguousSource = true
-                    else
-                        for _, areaID in ipairs(sourceAreas) do
-                            local areaGroup
-                            for _, group in ipairs(ns.DungeonGroups()) do
-                                for _, dungeonAreaID in ipairs(group.definition and group.definition.areaIDs or {}) do
-                                    if areaID == dungeonAreaID then areaGroup = group; break end
-                                end
-                                if areaGroup then break end
-                            end
-                            if not areaGroup then
-                                ambiguousSource = true
-                            elseif matchedGroup and matchedGroup.key ~= areaGroup.key then
-                                ambiguousSource = true
-                            else
-                                matchedGroup, matchedSource = areaGroup, source
-                            end
-                        end
-                    end
-                else
-                    ambiguousSource = true
-                end
-            end
-            if matchedGroup and not ambiguousSource then
-                return matchedGroup, {item = ns.SafeTitle(item.name or reference.name) or "the quest item",
-                    source = ns.SafeTitle(matchedSource.name or "the creature") or "the creature"}
-            end
+    local refs = quest and quest.startRefs
+    if not refs or #refs ~= 1 then return end
+    local ref = refs[1]
+    if ref.entityType ~= "item" or not ns.GuideInteger(ref.entityID) then return end
+    local entities = ns.questEntities
+    local item = entities and entities.item and entities.item[ref.entityID]
+    if not item or not item.sources or #item.sources == 0 then return end
+    local areas, matched = {}, nil
+    for _, group in ipairs(ns.DungeonGroups()) do
+        for _, area in ipairs(group.definition and group.definition.areaIDs or {}) do
+            if areas[area] == nil then areas[area] = group
+            elseif areas[area] ~= group then areas[area] = false end
         end
     end
+    for _, source in ipairs(item.sources) do
+        if source.action ~= "loot" and source.action ~= "gather" then return end
+        local sources = entities[source.entityType]
+        local entity = sources and sources[source.entityID]
+        local locations = entity and entity.sourceAreaIDs
+        if not locations or #locations == 0 then return end
+        for _, area in ipairs(locations) do
+            if not areas[area] or matched and matched ~= areas[area] then return end
+            matched = areas[area]
+        end
+    end
+    return matched, {itemID = ref.entityID, item = ns.SafeTitle(item.name or ref.name) or "the quest item",
+        source = ns.SafeTitle(item.sources[1].name) or "the creature"}
 end
 
-function ns.DungeonGuide(group, pickupQuestID)
+local function dungeonRecord(id)
+    local record = ns.CatalogueRecord(id)
+    local observed = record and not ns.active[id] and ns.NPCPickupPoint(id)
+    if ns.ValidTravelPoint(observed) then
+        -- RouteStop reads the coordinates of an observed giver from the
+        -- record itself. CatalogueRecord returns a fresh table for this call.
+        record.source, record.mapID, record.x, record.y = "n", observed.mapID, observed.x, observed.y
+        record.npc = ns.SafeTitle(observed.name) or record.npc
+    end
+    return record
+end
+
+function ns.DungeonGuide(group, pickupQuestID, previewQuery)
+    local query = previewQuery or ns.NewQuestQuery()
     local ownQuest = {}                                  -- the quests on this dungeon's own list
     local records, goals, required, dependencies, deferred, seen = {}, {}, {}, {}, {}, {}
     local dungeonName = string.lower(group.name or "")
@@ -147,7 +149,7 @@ function ns.DungeonGuide(group, pickupQuestID)
             and string.find(quest.categoryPath, locationSlug, 1, true) then return true end
         return false
     end
-    local unreachable = {}
+    local unreachable, itemStarts = {}, {}
     local function hasMappedStart(quest)
         for _, point in ipairs(quest.starts or {}) do if ns.ValidTravelPoint(point) then return true end end
         return false
@@ -158,57 +160,43 @@ function ns.DungeonGuide(group, pickupQuestID)
         local q = ns.CatalogueQuest(id)
         if not q then return end
         -- A quest with no pickup position of its own may have one in QuestieDB, when that is installed.
+        if previewQuery then
+            records[#records + 1] = {id = id}
+            for _, parent in ipairs(ns.QuestChainParents(id, query)) do visit(parent, depth + 1) end
+            return
+        end
         if ns.QuestieFillStart then ns.QuestieFillStart(id, q) end
-        if q.prerequisitesUnverified then deferred[id] = true end
-        records[#records + 1] = ns.CatalogueRecord(id)
+        if q.prerequisitesUnverified and not ns.active[id] then deferred[id] = true end
+        records[#records + 1] = dungeonRecord(id)
         -- Explicit group membership (Wowhead category or supplemental Method
         -- table) is authoritative evidence that the quest's work belongs to
         -- this instance, even when its catalogue zone predates that mapping.
         local inside = inDungeonScope(q) or goals[id] == true
-        -- So is a quest further up the chain that nobody has a pickup position for (Return to Bodley,
-        -- given by a spirit called up inside Blackrock Spire): it and what hangs on it go under Later
-        -- with the reason, and the rest of the route stands. It used to stop the whole guide.
-        if not hasMappedStart(q) and (inside or not ns.active[id]) then
-            deferred[id] = true
-            if not inside then unreachable[id] = true end
-        end
-        dependencies[id] = {}
-        -- An accepted quest needs no earlier pickup chain. A confirmed beta
-        -- offer may also override explicitly marked older-world prerequisites,
-        -- but only when the shared eligibility policy permits that override.
-        if ns.active[id] or ns.PickupOfferEvidence(ns.self, id) == true
-            and ns.CatalogueAllowed(id, ns.profile, ns.self) == true then return end
-        local parents, added = {}, {}
-        local function add(previous)
-            -- A prerequisite this character can never do (another faction's) is not part of their route.
-            if ns.GuideInteger(previous) and ns.CataloguePrerequisiteImpossible and ns.CataloguePrerequisiteImpossible(previous) then return end
-            if ns.GuideInteger(previous) and previous > 0 and previous ~= id and not added[previous] and not complete(previous) then
-                parents[#parents + 1], added[previous] = previous, true
+        -- A starter item with a single known source dungeon needs its door,
+        -- not an invented pin for the boss. Never reroute a player who has
+        -- already accepted it, or send them into this dungeon before the run.
+        if not ns.active[id] and not hasMappedStart(q) and not ns.ValidTravelPoint(ns.NPCPickupPoint(id)) then
+            if not inside and not ownQuest[id] and required[id] and not deferred[id] then
+                local source, item = ns.QuestItemDungeon(id)
+                if source and source.key ~= group.key and ns.DungeonEntrance(source) then
+                    itemStarts[id] = {group = source, item = item}
+                end
+            end
+            if not itemStarts[id] then
+                deferred[id] = true
+                if not inside then unreachable[id] = true end
             end
         end
-        add(q.previousQuest)
-        for _, previous in ipairs(q.prerequisiteAll or {}) do add(previous) end
-        for _, previous in ipairs(ns.LearnedPrerequisiteIDs and ns.LearnedPrerequisiteIDs(id) or {}) do add(previous) end
-        local anyMet, best, score = false, nil, nil
-        for _, previous in ipairs(q.prerequisiteAny or {}) do
-            if complete(previous) then anyMet = true; break end
-            if eligiblePrerequisiteIdentity(previous) then
-                local candidate = ns.CatalogueQuest(previous)
-                local point = ns.NPCPickupPoint(previous) or candidate.starts and candidate.starts[1]
-                local value = ns.active[previous] and -1 or point and ns.ValidTravelPoint(point)
-                    and travelCost(ns.PlayerPoint(ns.profile.mapID), point, false) or 200000
-                if not score or value < score or value == score and previous < best then best, score = previous, value end
-            end
-        end
-        if not anyMet and best then add(best) end
+        local parents = ns.QuestChainParents(id, query)
+        dependencies[id] = parents
         for _, previous in ipairs(parents) do
-            required[previous], dependencies[id][#dependencies[id] + 1] = true, previous
+            required[previous] = true
             -- A quest set aside (its pickup is inside the instance, say) sets aside what only leads
             -- to it. But not a quest that is on this dungeon's own list: that one is wanted for
             -- itself. In Alcaz Prison, No Orc Left Behind is taken outside and The Honor of the
             -- Kor'kron follows it inside; setting the first aside because of the second left the
             -- player with nothing to pick up.
-            if deferred[id] and not ownQuest[previous] then deferred[previous] = true end
+            if deferred[id] and not ownQuest[previous] and not ns.active[previous] then deferred[previous] = true end
             visit(previous, depth + 1)
             if inDungeonScope(ns.CatalogueQuest(previous) or {}) then deferred[id] = true end
             -- What follows a quest that cannot be reached cannot be reached either.
@@ -218,7 +206,7 @@ function ns.DungeonGuide(group, pickupQuestID)
     for _, id in ipairs(group.ids) do ownQuest[id] = true end
     local function collect(ahead)
         for _, id in ipairs(group.ids) do
-            if (not pickupQuestID or id == pickupQuestID) and eligibleIdentity(id, ahead) and not complete(id) then
+            if (not pickupQuestID or id == pickupQuestID) and eligibleIdentity(id, ahead, query) and not complete(id, query) then
                 goals[id] = true; visit(id, 0)
             end
         end
@@ -244,9 +232,9 @@ function ns.DungeonGuide(group, pickupQuestID)
             local quest = ns.CatalogueQuest(record.id)
             local level = quest and (quest.minLevel or quest.level)
             local offered = ns.PickupOfferEvidence(ns.self, record.id) == true
-                and ns.CatalogueAllowed(record.id, ns.profile, ns.self) == true
+                and ns.CatalogueAllowed(record.id, ns.profile, ns.self, query) == true
             local levelReady = ns.GuideInteger(level, 255) and level <= (ns.profile.level or 0)
-                and ns.CatalogueAllowed(record.id, ns.profile, ns.self) == true
+                and ns.CatalogueAllowed(record.id, ns.profile, ns.self, query) == true
             if ns.active[record.id] or offered or levelReady then doable = true; break end
         end
         if not doable then
@@ -255,13 +243,16 @@ function ns.DungeonGuide(group, pickupQuestID)
         end
         ahead = true
     end
+    -- A page preview only needs the level gate. Building route stages here
+    -- would repeat the planner's work on every bag or quest update.
+    if previewQuery then return {ahead = ahead, opensAt = opensAt, records = records} end
     local entrance = not pickupQuestID and ns.DungeonEntrance(group) or nil
     local guide = {key = "dungeon:" .. group.key .. (pickupQuestID and (":quest:" .. pickupQuestID) or ""),
         dungeonKey = group.key, dungeon = group, pickupQuestID = pickupQuestID, mode = "dungeon", personal = true,
         title = pickupQuestID and ("Get " .. ns.QuestTitle(pickupQuestID)) or ("Get " .. group.name .. " quests"),
         kind = "Dungeon preparation", records = records, target = records[1], collectionGoals = goals,
         collectionRequired = required, collectionDependencies = dependencies, collectionDeferred = deferred,
-        collectionInDungeon = {}, focusKey = ns.self,
+        collectionInDungeon = {}, itemStarts = itemStarts, focusKey = ns.self,
         mapID = ns.profile.mapID, level = group.level, zone = group.name, profilesReady = true, entrance = entrance,
         reason = "Collect the quests and finish required prerequisites before entering.",
         destination = pickupQuestID and "Go to the quest giver." or "Collect quests, then go to the dungeon entrance.",
@@ -270,7 +261,7 @@ function ns.DungeonGuide(group, pickupQuestID)
         guide.collectionInDungeon[record.id] = goals[record.id] == true
             or inDungeonScope(ns.CatalogueQuest(record.id) or {})
         local stages = ns.RouteStages(record, ns.self)
-        if #stages > 0 then guide.hasPoint = true end
+        if #stages > 0 or itemStarts[record.id] then guide.hasPoint = true end
     end
     if entrance then guide.hasPoint = true
     elseif not pickupQuestID then guide.reason = guide.reason .. " Entrance not located yet." end
@@ -287,8 +278,9 @@ local function taskKey(stop) return stop.id .. ":" .. ns.GuideStepKey(stop) end
 
 local function prerequisiteDungeon(id, guide)
     if not guide.collectionRequired[id] or guide.collectionGoals[id] then return end
-    local itemGroup, itemSource = itemStartDungeon(id)
-    if itemGroup then return itemGroup, itemSource end
+    if ns.active[id] and (ns.readyToTurnIn[id] or ns.QuestProgressReady(ns.self, id)) then return end
+    local source = guide.itemStarts and guide.itemStarts[id]
+    if source and not ns.active[id] then return source.group, source.item end
     local quest = ns.CatalogueQuest(id)
     local key = quest and quest.categoryPath and string.match(quest.categoryPath, "^dungeons/([%w%-]+)$")
     if not key or key == guide.dungeonKey then return end
@@ -460,6 +452,9 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         if complete(id) then return true end
         if visiting[id] then return false end
         if byID[id] ~= nil then return byID[id] end
+        -- Accepting the quest is stronger evidence than a previous missing
+        -- offer or a pickup that was deferred when the route was planned.
+        if ns.active[id] then guide.collectionDeferred[id] = nil end
         if guide.collectionDeferred[id] == "dependent" then
             byID[id] = true
             return true
@@ -477,7 +472,7 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
                 reason = giver and ("Ask " .. giver .. " which quest unlocks " .. ns.QuestTitle(id) .. ". Keep it under Later until then.")
                     or ("Ask the quest giver which quest unlocks " .. ns.QuestTitle(id) .. ". Keep it under Later until then.")
             end
-            if guide.collectionInDungeon[id] and reason then
+            if guide.collectionInDungeon[id] and reason and not hasDeferredExternalParent(id) and not (quest and quest.prerequisitesUnverified) then
                 reason = reason .. " This is picked up during the dungeon run."
             end
             if record and not (not (quest and quest.prerequisitesUnverified) and hasUnverifiedParent(id)) then
@@ -491,7 +486,7 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         visiting[id] = true
         local dependencies, parentsReady = {}, true
         local deferredParent, deferredOutsideInstance = false, false
-        for _, previous in ipairs(guide.collectionDependencies[id] or {}) do
+        for _, previous in ipairs(not ns.active[id] and guide.collectionDependencies[id] or {}) do
             if not append(previous) then
                 parentsReady = false
                 if guide.pickupQuestID and not guide.collectionInDungeon[previous] then entranceBlocked = true end
@@ -510,7 +505,7 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
             pendingReason = pendingReason or why
             return true
         end
-        local record = ns.CatalogueRecord(id)
+        local record = dungeonRecord(id)
         local quest = ns.CatalogueQuest(id)
         local dungeonWork = guide.collectionDeferred[id] == true or guide.collectionInDungeon[id] == true
         local inDungeonGoal = guide.collectionGoals[id] == true and guide.collectionInDungeon[id] == true
@@ -558,12 +553,25 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
             end
         end
         if itemSource and prerequisiteGroup and #stages == 0 then
+            local instruction
+            if (ns.ItemOwned(itemSource.itemID) or 0) > 0 then
+                instruction = "Use " .. itemSource.item .. " in your bags to start " .. record.title .. "."
+            elseif ns.DungeonEntryKey() == prerequisiteGroup.key then
+                instruction = "Loot " .. itemSource.item .. " from " .. itemSource.source .. " in " .. prerequisiteGroup.name .. "."
+            end
+            if instruction or not identityReady or not parentsReady or ns.GuideQuestSkipped(id) then
+                local why = instruction or eligibilityReason(id) or ("Check the requirements for " .. record.title .. ".")
+                pendingReason = pendingReason or why
+                later[#later + 1] = {id = id, title = record.title, reason = why}
+                visiting[id], byID[id] = nil, false
+                return false
+            end
             local point = ns.DungeonEntrance(prerequisiteGroup)
             if point then
                 stages[1] = {id = id, mapID = point.mapID, x = point.x, y = point.y, kind = "q",
                     action = "travel", dungeonEntrance = true, dungeonKey = prerequisiteGroup.key,
                     published = point.published, planned = true,
-                    label = "Enter " .. prerequisiteGroup.name .. "; loot " .. itemSource.item .. " from " .. itemSource.source,
+                    label = "Enter " .. prerequisiteGroup.name .. " and loot " .. itemSource.item .. " from " .. itemSource.source,
                     title = prerequisiteGroup.name}
             end
         end
@@ -891,7 +899,7 @@ function ns.BuildDungeonRoute(guide, includeOrigin, cooperative)
         later = later,
         partial = missing > 0 or #tasks ~= #order or not guide.pickupQuestID and not entrance,
         entranceBlocked = entranceBlocked,
-        pendingReason = pendingReason or deferredNote and (deferredNote .. " This is picked up during the dungeon run.")}
+        pendingReason = pendingReason or deferredNote}
 end
 
 function ns.DungeonPreparationArrived(guide)
@@ -905,7 +913,12 @@ end
 function ns.ShowDungeonQuests(group, startDirectly, pickupQuestID)
     ns.ReadProfile()
     ns.ReadQuests()
+    if pickupQuestID and ns.active[pickupQuestID] then return false, "This quest is already in your log." end
     local guide, why = ns.DungeonGuide(group, pickupQuestID)
+    if pickupQuestID and guide and not guide.hasPoint then
+        local _, action = ns.QuestChainNext(pickupQuestID, ns.QuestLeadIn(pickupQuestID))
+        return false, action
+    end
     if not guide then
         -- Never silently: say why, on the instance's own page.
         ns.guideAction = why or "No unfinished quests match your level and character."
@@ -917,7 +930,8 @@ function ns.ShowDungeonQuests(group, startDirectly, pickupQuestID)
     for _, record in ipairs(guide.records) do ns.dungeonHistoryScope[record.id] = true end
     ns.ScheduleSync()
     if not guide.hasPoint and not startDirectly then return ns.ShowInstancePage(group) end
-    if guide.hasPoint then ns.RequestStartRoute(guide)
+    if guide.hasPoint then
+        if ns.RequestStartRoute(guide) == false then return false, ns.guideAction end
     else ns.ActivateRoute(guide); ns.Refresh() end
     return true, guide
 end

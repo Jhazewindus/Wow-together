@@ -2,7 +2,39 @@ local addonName, ns = ...
 
 local ROW_HEIGHT, VIEW_HEIGHT = 44, 396
 
+-- The fixed plan includes future and completed steps. Its travel benefit
+-- doesn't say whether the character can actually take the quest today.
+local function questState(id, query)
+    if not ns.active[id] and ns.Completed(id, query) == true then return {label = "Done", color = "green"} end
+    if ns.GuideQuestSkipped(id) then return {label = "Skipped"} end
+    if ns.active[id] then
+        return {active = true, ready = ns.readyToTurnIn[id] == true or ns.QuestProgressReady(ns.self, id)}
+    end
+    local allowed, reason, code = ns.CataloguePickupCheck(id, ns.profile, ns.self, query)
+    if allowed == true then return {} end
+    local label = "Unavailable"
+    if allowed == nil then label = "Unconfirmed"
+    elseif code == "minimum-level" then label = "Level " .. ns.CatalogueQuest(id).minLevel
+    elseif code == "prerequisite" then label = "Needs quest"
+    elseif code == "missing-offer" then label = "Not offered"
+    elseif code == "closed-by-other" or code == "breadcrumb-superseded" then label = "Closed" end
+    return {label = label, reason = reason}
+end
+
+local function stepState(stop, state, presentation)
+    if state.label then return state.label, state.color or "muted" end
+    if not state.active then return presentation.status, presentation.statusColor end
+    if stop.kind == "a" then return "In log", "green" end
+    if stop.kind == "t" then
+        if state.ready then return "Turn in", "gold" end
+        return "Finish objectives", "muted"
+    end
+    if state.ready or presentation.status == "Done" then return "Done", "green" end
+    return "In progress", "text"
+end
+
 local function layout(frame)
+    if ns.RouteInCombat() then return end
     local width, height = frame:GetWidth() - 76, math.max(100, frame:GetHeight() - 164)
     frame.viewHeight = height
     frame.title:SetWidth(frame:GetWidth() - 210); frame.summary:SetWidth(frame:GetWidth() - 50)
@@ -18,7 +50,8 @@ local function create()
     frame:SetSize(740, 560); frame:SetPoint("CENTER"); frame:SetClampedToScreen(true)
     frame:SetFrameStrata("DIALOG"); ns.UIPanel(frame, ns.UIColors.background)
     frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving); frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetScript("OnDragStart", function(self) if not ns.RouteInCombat() then self:StartMoving() end end)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
     frame.title = ns.UILabel(frame, "GameFontNormalLarge", 18); frame.title:SetPoint("TOPLEFT", 22, -18); frame.title:SetSize(660, 24); frame.title:SetWordWrap(false)
     frame.summary = ns.UILabel(frame, nil, 11, ns.UIColors.muted); frame.summary:SetPoint("TOPLEFT", 22, -51); frame.summary:SetSize(690, 42)
     frame.efficiency = ns.UIButton(frame, "Complete zone", 126, function()
@@ -60,20 +93,60 @@ local function create()
     frame.note = ns.UILabel(frame, nil, 10); frame.note:SetPoint("BOTTOMLEFT", 22, 19)
     frame.note:Hide()
     frame.rows, frame.generation, frame.offset = {}, 0, 0
-    frame:SetScript("OnHide", function() frame.generation = frame.generation + 1 end)
+    frame:SetScript("OnHide", function()
+        frame.generation = frame.generation + 1
+        frame.resumePlan, frame.refreshPending = nil, nil
+    end)
     ns.EnableWindowResize(frame, {key = "guide-quests", minWidth = 560, minHeight = 380, maxWidth = 1200, maxHeight = 1000,
         layout = layout, onFinish = ns.RenderGuideQuestList})
+    frame.grip:SetScript("OnMouseDown", function(_, key)
+        if not ns.RouteInCombat() then ns.BeginWindowSizing(frame, key) end
+    end)
     frame:Hide()
     return frame
+end
+
+local function setPlan(frame, guide, plan)
+    frame.sourcePlan, frame.plan = plan, {}
+    for _, stop in ipairs(plan) do
+        if not ns.IsLevelingExcludedQuest(stop.id) then frame.plan[#frame.plan + 1] = stop end
+    end
+    frame.xpGuide, frame.startGuide = guide, guide
+    frame.start:SetEnabled(true)
+    local supplies = #ns.QuestShoppingList(guide.records) > 0
+    local catchup = guide.mode == "zone" and not guide.catchup and ns.PartyFeaturesEnabled()
+        and #(ns.partyNames or {}) > 0 and ns.ReadPublic(IsInRaid) ~= true
+    frame.more:SetVisibleEntries(function(value) return value == "buy" and supplies or value == "catchup" and catchup end)
+    frame.more:SetShown(supplies or catchup)
 end
 
 function ns.RenderGuideQuestList()
     local frame = ns.guideQuestList
     if not frame or not frame:IsShown() or frame.rendering then return end
+    if ns.RouteInCombat() then frame.refreshPending = true; return end
+    frame.refreshPending = nil
     frame.rendering = true
     for _, row in ipairs(frame.rows) do row:Hide() end
     local plan, quests, query = {}, {}, ns.NewQuestQuery()
     local policyGuide = ns.routeSelection and ns.routeSelection.key == frame.guide.key and ns.routeSelection or frame.guide
+    -- A level-up can extend the running section. Keep the current scroll
+    -- position, expanded groups and step order while showing the new work.
+    if frame.sourcePlan and policyGuide == ns.routeSelection and policyGuide.mode == "zone" then
+        local updated = policyGuide.fixedPlan
+        -- Adaptive guides have an ordered plan only in this preview. The
+        -- running route still decides its own order as the player progresses.
+        if not updated and policyGuide.records ~= frame.guide.records and #policyGuide.records > #frame.guide.records then
+            local extended = true
+            for index, record in ipairs(frame.guide.records) do
+                if policyGuide.records[index] ~= record then extended = false; break end
+            end
+            if extended then updated = ns.ExtendFixedGuidePlan(frame.sourcePlan, policyGuide.records, #frame.guide.records + 1) end
+        end
+        if updated and updated ~= frame.sourcePlan then
+            frame.guide = policyGuide
+            setPlan(frame, policyGuide, updated)
+        end
+    end
     query.guide = policyGuide
     if ns.PrepareGuidePolicy then ns.PrepareGuidePolicy(policyGuide, query) end
     local efficientZone = frame.guide.mode == "zone" and ns.GuideEfficiencyMode(frame.guide) == "efficient"
@@ -129,7 +202,7 @@ function ns.RenderGuideQuestList()
             or (count .. " quests • " .. #plan .. " steps • " .. (mode == "complete" and "Complete the zone" or "Efficient")
                 .. "\n" .. ns.GuideXPText(frame.xpGuide or frame.guide, query)))
     end
-    frame.empty:SetShown(frame.plan ~= nil and #plan == 0)
+    frame.empty:SetShown(frame.plan ~= nil and #displayPlan == 0)
     frame.empty:SetText(frame.guide.mode == "travel"
         and ("Travel to " .. frame.guide.zone .. " using your known flight paths and transport connections.")
         or "No quests to show with your current settings.")
@@ -140,6 +213,7 @@ function ns.RenderGuideQuestList()
     frame.scroll:SetVerticalScroll(frame.offset); frame.slider:SetMinMaxValues(0, frame.maximum); frame.slider:SetValue(frame.offset)
     frame.slider:SetShown(frame.maximum > 0)
     local first = math.floor(frame.offset / ROW_HEIGHT) + 1
+    local states = {}
     for index = first, math.min(#displayPlan, first + math.ceil(viewHeight / ROW_HEIGHT)) do
         local stop, slot = displayPlan[index], index - first + 1
         local row = frame.rows[slot]
@@ -171,22 +245,40 @@ function ns.RenderGuideQuestList()
                 end
                 local presentation = ns.GuideStepPresentation(self.stop, nil, frame.guide, frame.reasonRoute)
                 GameTooltip:AddLine(presentation.title, 1, 0.82, 0.3, true)
+                local progress = self.questState
+                if progress.reason then GameTooltip:AddLine(progress.reason, 1, 0.82, 0.3, true) end
                 if self.stop.reasonCode == "chain-value" or self.stop.reasonCode == "zone-finishing"
                     or self.stop.reasonCode == "in-log-low-value" then
                     GameTooltip:AddLine(self.stop.label, 1, 1, 1, true)
                 end
-                for _, line in ipairs(ns.GuidePresentationTooltipLines(presentation, true)) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+                -- Keep tips and warnings but omit instructions for blocked or finished steps.
+                if progress.label or progress.active and (self.stop.kind == "a" or self.status == "Done"
+                    or self.stop.kind == "t" and not progress.ready) then
+                    presentation = {status = self.status, tip = presentation.tip, details = presentation.details,
+                        location = presentation.location}
+                end
+                for _, line in ipairs(ns.GuidePresentationTooltipLines(presentation, true)) do
+                    GameTooltip:AddLine(line, 1, 1, 1, true)
+                end
+                if not ns.RouteInCombat() then GameTooltip:AddLine("Click for quest details.", 0.7, 0.8, 1, true) end
                 GameTooltip:Show()
             end)
             row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-            row:SetScript("OnMouseUp", function(self)
-                if self.sectionHeader then frame.showAlsoInZone = not frame.showAlsoInZone; ns.RenderGuideQuestList() end
+            row:SetScript("OnMouseUp", function(self, button)
+                if (button and button ~= "LeftButton") or ns.RouteInCombat() then return end
+                if self.sectionHeader then
+                    frame.showAlsoInZone = not frame.showAlsoInZone
+                    ns.RenderGuideQuestList()
+                elseif self.stop and self.stop.id then
+                    if GameTooltip then GameTooltip:Hide() end
+                    ns.ShowQuestDetails(self.stop.id)
+                end
             end)
             frame.rows[slot] = row
         end
         row.sectionHeader = stop.sectionHeader == true
-        local quest = ns.CatalogueQuest(stop.id)
         if row.sectionHeader then
+            row.questState, row.status = nil, nil
             row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
             row.abandon:Hide(); row.keep:Hide()
             row.icon:Hide(); row.number:Hide(); row.title:SetText(stop.title); row.title:SetTextColor(unpack(ns.UIColors.gold))
@@ -204,13 +296,20 @@ function ns.RenderGuideQuestList()
         row.number:SetText(stop.guideStep or index)
         row.title:SetText(stop.title); row.title:SetTextColor(unpack(current and ns.UIColors.text or ns.UIColors.muted))
         row.title:SetWidth(stop.inLogLowValue and 310 or 470)
-        local shortStatus = presentation.status
+        states[stop.id] = states[stop.id] or questState(stop.id, query)
+        row.questState = states[stop.id]
+        if row.questState.label ~= "Done" and #ns.FilterGuideStages({stop}) == 0 then
+            row.questState = {label = "Skipped"}
+        end
+        local shortStatus, color = stepState(stop, row.questState, presentation)
+        row.status = shortStatus
+        local quest = ns.CatalogueQuest(stop.id)
         local level = quest and (quest.minLevel or quest.level)
         if shortStatus == "Later" or string.match(shortStatus or "", "^Later") then shortStatus = "Later" .. (level and (" " .. level) or "")
         elseif shortStatus == "Optional, on the way" then shortStatus = "" end
         row.state:SetText(shortStatus)
-        local stateColor = presentation.statusColor == "green" and ns.UIColors.success
-            or presentation.statusColor == "gold" and ns.UIColors.gold
+        local stateColor = color == "green" and ns.UIColors.success
+            or color == "gold" and ns.UIColors.gold
             or current and ns.UIColors.text or ns.UIColors.muted
         row.state:SetTextColor(unpack(stateColor))
         row.stop, row.step = stop, stop.guideStep or index; row:Show()
@@ -221,15 +320,26 @@ function ns.RenderGuideQuestList()
     layout(frame); frame.rendering = nil
 end
 
+ns.On("PLAYER_REGEN_ENABLED", function()
+    local frame = ns.guideQuestList
+    if not frame or not frame:IsShown() then return end
+    if frame.resumePlan then
+        local resume = frame.resumePlan
+        frame.resumePlan = nil
+        resume()
+    elseif frame.refreshPending then ns.RenderGuideQuestList() end
+end)
+
 function ns.ShowGuideQuestList(guide)
     if not guide or not (guide.fullGuide or guide.mode == "travel") then return end
+    if ns.RouteInCombat() then ns.Print("Leave combat to open the quest list."); return end
     local frame = create()
     frame.generation = frame.generation + 1
     local generation = frame.generation
     local current = ns.routeSelection
-    local startGuide = current and current.key == guide.key and current or guide
-    frame.plan, frame.visiblePlan, frame.xpGuide, frame.offset, frame.guide, frame.startGuide = nil, nil, nil, 0, guide, startGuide
-    frame.showAlsoInZone = false
+    if current and current.key == guide.key then guide = current end
+    frame.plan, frame.visiblePlan, frame.xpGuide, frame.offset, frame.guide, frame.startGuide = nil, nil, nil, 0, guide, guide
+    frame.showAlsoInZone, frame.sourcePlan, frame.resumePlan = false, nil, nil
     frame.start:SetEnabled(true); frame.more:Hide()
     frame.title:SetText(guide.title or (guide.zone .. " leveling guide"))
     frame.efficiency:SetShown(guide.mode == "zone" or guide.mode == "bundle")
@@ -241,27 +351,17 @@ function ns.ShowGuideQuestList(guide)
         frame.plan, frame.startGuide = {}, guide
         frame.start:SetEnabled(true); ns.RenderGuideQuestList(); return
     end
-    local existing = guide.fixedPlan or current and current.key == guide.key and current.fixedPlan
+    local existing = guide.fixedPlan
     local copy = {}; for key, value in pairs(guide) do copy[key] = value end
     local job = not existing and coroutine.create(function() return ns.GenerateFixedGuide(copy, true) end)
     local function advance()
         if frame.generation ~= generation or not frame:IsShown() then return end
+        if ns.RouteInCombat() then frame.resumePlan = advance; return end
         local okay, plan = true, existing
         if job then okay, plan = coroutine.resume(job) end
         if not okay then frame.summary:SetText("Couldn't load the quest list. Start route is still available."); return end
         if job and coroutine.status(job) ~= "dead" then ns.After("timer:GuideQuestList", 0.01, advance); return end
-        frame.plan = {}
-        for _, stop in ipairs(plan) do
-            if not ns.IsLevelingExcludedQuest(stop.id) then frame.plan[#frame.plan + 1] = stop end
-        end
-        frame.xpGuide = current and current.key == guide.key and current or copy
-        frame.startGuide = frame.xpGuide
-        frame.start:SetEnabled(true)
-        local supplies = #ns.QuestShoppingList(guide.records) > 0
-        local catchup = guide.mode == "zone" and not guide.catchup and ns.PartyFeaturesEnabled()
-            and #(ns.partyNames or {}) > 0 and ns.ReadPublic(IsInRaid) ~= true
-        frame.more:SetVisibleEntries(function(value) return value == "buy" and supplies or value == "catchup" and catchup end)
-        frame.more:SetShown(supplies or catchup)
+        setPlan(frame, current == guide and guide or copy, plan)
         ns.RenderGuideQuestList()
     end
     if existing then advance()
