@@ -14,7 +14,7 @@ WowTogether/QuestCatalogue.json and QuestCoverage.json. Check DataStore.lua,
 Catalogue.lua, QuestAdditions.lua, InstanceFacts.lua, LevelingGuides.lua,
 InstancePage.lua, the quest and guide UI and research/forever-zone-coverage*.
 Exercise the real package in tests/test_*quest*, tests/test_*zone*, tests/test_hyjal*,
-tests/test_08*, tests/test_optional_data.py and memory-data-fingerprints.json.
+tests/test_08*, tests/test_09*, the affected per-zone coverage tests, tests/test_optional_data.py and memory-data-fingerprints.json.
 Run the repository checks. Play-test both factions in Hyjal and a raid listing.
 
 ## Reproduction and limits

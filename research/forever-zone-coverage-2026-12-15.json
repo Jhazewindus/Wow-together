@@ -84,7 +84,7 @@
     "unknownQuantities": 1488,
     "unverifiedGates": 1132,
     "offerRequired": 51,
-    "excludedFromLeveling": 131,
+    "excludedFromLeveling": 132,
     "positiveLevels": 5839,
     "levelRange": [
       1,
@@ -265,7 +265,7 @@
       "unknownQuantities": 681,
       "unverifiedGates": 445,
       "offerRequired": 32,
-      "excludedFromLeveling": 81,
+      "excludedFromLeveling": 82,
       "positiveLevels": 3638,
       "levelRange": [
         1,
@@ -4533,7 +4533,7 @@
       "unknownQuantities": 42,
       "unverifiedGates": 36,
       "offerRequired": 0,
-      "excludedFromLeveling": 29,
+      "excludedFromLeveling": 30,
       "positiveLevels": 101,
       "levelRange": [
         38,
@@ -4646,7 +4646,7 @@
           "unknownQuantities": 0,
           "unverifiedGates": 0,
           "offerRequired": 0,
-          "excludedFromLeveling": 0,
+          "excludedFromLeveling": 1,
           "positiveLevels": 3,
           "levelRange": [
             60,
@@ -4657,8 +4657,8 @@
         }
       ],
       "guideListings": {
-        "Alliance": 52,
-        "Horde": 64
+        "Alliance": 48,
+        "Horde": 60
       },
       "gapIDs": {
         "noStartPoint": [

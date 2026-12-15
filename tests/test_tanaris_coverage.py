@@ -74,12 +74,17 @@ class TanarisFactsTests(unittest.TestCase):
         self.assertEqual(q,before)
 
     def test_both_factions_keep_whole_chapters_and_saved_mid_zone_order(self):
+        # Keep Rift Away searchable with its real quest level and minimum.
+        # It has no confirmed pickup and must not invent a 61-70 chapter.
+        elite = self.quests[84213]
+        self.assertEqual((elite['level'], elite['minLevel']), (62, 58))
+        self.assertTrue(elite.get('levelingExcluded'))
         for faction in ('Horde','Alliance'):
             c=client(faction,level=45);c.ns.guideLevel='all'
             guides=[g for g in c.ns.LevelingGuideChoices().values()if g.zone=='Tanaris']
             self.assertEqual({g.key.split(':')[-1]for g in guides},{'41-50','51-60'})
             for g in guides:
                 c.ns.BuildGuideRoute(g,False);before=order(g)
-                self.assertFalse({int(r.id)for r in g.records.values()} & {8288,8730,8742,8761})
+                self.assertFalse({int(r.id)for r in g.records.values()} & {8288,8730,8742,8761,84213})
                 c.ns.active[654]='Tanaris Field Sampling';c.lua.globals().finished[1690]=True
                 c.ns.BuildGuideRoute(g,False);self.assertEqual(order(g),before)
