@@ -28,15 +28,15 @@ class ZoneCoverageTests(unittest.TestCase):
         cls.quests = own_lua(ROOT / 'WowTogether_QuestData/QuestCatalogue.lua', 'catalogue')['quests']
         cls.review = json.loads((ROOT / 'research/2026-10-08-dun-morogh-review.json').read_text())
 
-    def test_one_zone_compiles_both_chapters_without_claiming_completeness(self):
+    def test_starting_and_riding_chapters_compile_without_claiming_completeness(self):
         self.assertEqual(self.completed.returncode, 2, self.completed.stderr)
-        self.assertIn('INCOMPLETE: 2 guides', self.completed.stderr)
+        self.assertIn('INCOMPLETE: 4 guides', self.completed.stderr)
         self.assertEqual(self.report['scope']['zone'], 'Dun Morogh')
-        self.assertEqual(self.report['fixed_zone_guides_checked'], 2)
+        self.assertEqual(self.report['fixed_zone_guides_checked'], 4)
         self.assertEqual(self.report['source_data_gap_free_guides'], 0)
         self.assertEqual({g['zone'] for g in self.report['guides']}, {'Dun Morogh'})
         self.assertEqual({g['key'].split(':')[-1]: g['steps'] for g in self.report['guides']},
-                         {'1-10': 151, '11-20': 30})
+                         {'1-10': 151, '11-20': 30, '31-40': 9, '51-60': 9})
         self.assertTrue(all(g['flow_state_valid'] for g in self.report['guides']))
 
     def test_record_and_point_counts_are_scoped_to_the_selected_zone(self):

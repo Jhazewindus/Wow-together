@@ -30,9 +30,25 @@ class ThousandNeedlesCoverageTests(unittest.TestCase):
   self.assertEqual(self.q[4841]['previousQuest'],4542);self.assertEqual(self.q[4966]['previousQuest'],4881);self.assertTrue(self.q[4966]['requirements'][0]['quantityUnknown'])
   c=client('Horde',level=30);c.ns.active[4542]='Message';c.ns.readyToTurnIn[4542]=True;self.assertFalse(c.ns.CataloguePrerequisitesAllowed(4841,c.ns.self)[0]);c.lua.globals().finished[4542]=True;self.assertTrue(c.ns.CataloguePrerequisitesAllowed(4841,c.ns.self))
   c.ns.SetOption('classQuests',False);self.assertTrue(c.ns.ClassQuestEnabled(5361))
-  for i in [98069,98156]:self.assertTrue(self.q[i]['objectiveLocationsIncomplete'])
+  self.assertTrue(self.q[98156]['objectiveLocationsIncomplete'])
   self.assertFalse(self.q[98156].get('starts'));self.assertEqual(self.q[98156]['previousQuest'],98155);self.assertEqual(self.q[1194]['starts'][0]['action'],'interact');self.assertTrue(self.q[1194]['providedItems'][0]['quantityUnknown'])
   for i in [1120,1121]:self.assertEqual(self.q[i]['prerequisiteAny'],[1119]);self.assertTrue(self.q[i]['prerequisitesUnverified'])
+ def test_freewind_supplies_match_the_required_item_and_count(self):
+  q=self.q[98069]
+  self.assertFalse(q.get('objectiveLocationsIncomplete'))
+  self.assertFalse(q.get('missingRequirements'))
+  point,=q['objectives']
+  self.assertEqual((point['mapID'],point['entityType'],point['entityID'],point['action']),(1441,'object',670338,'gather'))
+  self.assertEqual((point['itemID'],point['quantity']),(279383,8))
+  self.assertEqual((q['requiredItems'][0]['itemID'],q['requiredItems'][0]['quantity']),(279383,8))
+  self.assertAlmostEqual(point['x'],.2751)
+  self.assertAlmostEqual(point['y'],.4915)
+ def test_lost_shipping_crate_is_a_delivery_to_riverglades(self):
+  q=self.q[94930]
+  self.assertEqual((q['side'],q['starts'][0]['mapID'],q['starts'][0]['entityID']),('Horde',1441,658117))
+  self.assertEqual((q['ends'][0]['mapID'],q['ends'][0]['entityID']),(2548,255897))
+  self.assertEqual(q['providedItems'][0]['entityID'],276067)
+  self.assertFalse(q.get('objectives'))
  def test_atomic_guard_remains_idempotent_and_rejects_changed_output(self):
   q=copy.deepcopy(self.q);self.assertEqual(apply_stage_corrections(q),[]);q[1150]['requiredItems'][0]['quantity']=2;old=copy.deepcopy(q)
   with self.assertRaises(ValueError):apply_stage_corrections(q)

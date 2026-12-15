@@ -176,7 +176,9 @@ def main():
         access_of(our_key, page)
         if door and c.ns.DungeonEntrance(group) is None:
             entrances[our_key] = (door, [d for d in doors if d])
-        by_id = {q.id: q for q in page.quests.values()}
+        # Blind Vengeance starts and ends with Maerion in Mount Hyjal. Its runeshard
+        # objective is at the Horde Mage Tower there, outside Dire Maul.
+        quests = [q for q in page.quests.values() if (our_key, q.id) != ('dire-maul', 97010)]
         chain_records = {}
         if page.chain is not None:
             for k, v in page.chain.items():
@@ -190,9 +192,9 @@ def main():
             mine = groups[faction].get(plain(summary.name)) or groups[faction].get(plain(key)) or (alias and groups[faction].get(alias))
             have = set(mine.ids.values()) if mine else set()
             relevant = [q for q in have if client.ns.DungeonQuestRelevant(q) is True]
-            theirs = [q for q in page.quests.values() if q.faction in (None, letter)]
+            theirs = [q for q in quests if q.faction in (None, letter)]
             # A quest of ours whose faction this addon never recorded is hidden from everyone: Polestar knows it.
-            for quest in page.quests.values():
+            for quest in quests:
                 if catalogue_has(c.ns, quest.id) and not side_known(c.ns, quest.id):
                     sides[quest.id] = {'A': 'Alliance', 'H': 'Horde'}.get(quest.faction, 'Both')
             counts[faction] = (len(relevant), len(theirs))
@@ -217,13 +219,13 @@ def main():
                     'previous': chain[-1] if chain else None}
 
         lead_have[our_key] = set(group.ids.values())
-        lead_chains[our_key] = [(int(q.id), [int(x) for x in (q.chain.values() if q.chain else [])]) for q in page.quests.values()]
-        for told in list(page.quests.values()) + list(chain_records.values()):
+        lead_chains[our_key] = [(int(q.id), [int(x) for x in (q.chain.values() if q.chain else [])]) for q in quests]
+        for told in quests + list(chain_records.values()):
             remember(told)
-        for quest in page.quests.values():
+        for quest in quests:
             scope.add(int(quest.id))
             scope.update(int(q) for q in (quest.chain.values() if quest.chain else []))
-        for quest in page.quests.values():
+        for quest in quests:
             listed = quest.id in lists.get(our_key, []) or quest.id in (set(group.ids.values()))
             if not listed:
                 continue

@@ -17,10 +17,16 @@ class DungeonPrerequisiteReviewTests(unittest.TestCase):
     def setUpClass(cls):
         cls.quests = own_lua(ROOT / 'WowTogether_QuestData' / 'QuestCatalogue.lua', 'catalogue')['quests']
 
-    def test_all_dungeon_prerequisite_gates_are_reviewed(self):
+    def test_every_unverified_dungeon_pickup_requires_an_offer(self):
         report = scan()
-        self.assertEqual(report['counts']['unverifiedPrerequisiteMemberships'], 0)
-        self.assertEqual(report['unverifiedPrerequisiteMemberships'], [])
+        unknown = report['unverifiedPrerequisiteMemberships']
+        self.assertCountEqual([row['questID'] for row in unknown], [94969, 95056, 98830])
+        for row in unknown:
+            quest = self.quests[row['questID']]
+            self.assertFalse(quest['prerequisitesRead'])
+            self.assertTrue(quest['pickupRequiresOffer'])
+            self.assertTrue(quest['levelingExcluded'])
+            self.assertFalse(quest.get('starts'))
 
     def test_known_prerequisite_variants_use_their_specific_parent(self):
         parents = {

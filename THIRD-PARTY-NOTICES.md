@@ -26,6 +26,20 @@ Polestar's own sources for that data are credited in the files copied beside its
 
 Names and texts of the game belong to Blizzard Entertainment.
 
+## Forever zone quest records
+
+The 15 December 2026 zone refresh uses factual quest identities, relationships,
+levels, typed objectives and locations from [QuestieDB](https://github.com/Questie/QuestieDB/tree/4896d15ad43f98f68a4c39979f45f07ba0bc7cd7)
+by the Questie and QuestieDB contributors, with permission. The pinned checkout
+and file hashes are in `forever_zone_manifest.json`. See upstream LICENSE.md
+and PROVENANCE.md for the origins of converted Classic and observed Forever data.
+
+[Warcraft DB Forever](https://forever.warcraftdb.com) and
+[Wowhead Forever](https://www.wowhead.com/forever/quests) supplied published
+quest and map facts. The inventory and reviewed snapshot in `data-tools`
+record page URLs, hashes and source IDs. No quest narrative, page HTML or addon
+code from these sources is included in this refresh.
+
 ## Read at run time only, nothing copied
 
 - Questie and QuestieDB: read through their public interfaces when installed (`QuestieBridge.lua`).

@@ -787,7 +787,11 @@ class BackgroundCostTests(unittest.TestCase):
         self.assertIn('open the whole path', ' '.join(ns.LevelingPathLines(near).values()))
         ns.LevelingPathWhole(); drain(c)
         whole = ns.LevelingPathWhole()
-        self.assertGreater(len(steps(whole)), 20)
+        # Denser zones can reach the level cap with fewer visits. Check that
+        # asking for the full path actually extends the preview to the cap.
+        self.assertGreater(len(steps(whole)), len(steps(near)))
+        self.assertEqual((whole.reached, steps(whole)[-1]['to']), (60, 60))
+        self.assertIn('Mount Hyjal', [step['zone'] for step in steps(whole)])
         self.assertIsNone(whole.partial)
         self.assertEqual([step['zone'] for step in steps(whole)[:12]], [step['zone'] for step in steps(near)])
 

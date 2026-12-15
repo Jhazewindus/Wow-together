@@ -155,3 +155,11 @@ class AccessTests(unittest.TestCase):
         ids = set(group(self.c, 'zulfarrak').ids.values())
         self.assertTrue({96775, 80411, 82084} <= ids)
         self.assertEqual(self.c.ns.CatalogueQuest(82084).classMask, 128)             # A mage's quest stays a mage's.
+
+    def test_blind_vengeance_is_an_outdoor_hyjal_quest(self):
+        quest = self.c.ns.CatalogueQuest(97010)
+        self.assertEqual((quest.categoryPath, quest.mapID, quest.previousQuest),
+                         ('kalimdor/mount-hyjal', 2482, 97009))
+        ids = set(group(self.c, 'dire-maul').ids.values())
+        self.assertNotIn(97010, ids)
+        self.assertTrue({96076, 97185} <= ids)

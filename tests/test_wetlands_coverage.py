@@ -78,9 +78,8 @@ class WetlandsCoverageTests(unittest.TestCase):
         self.assertEqual({g.sectionLow for g in choices},{21,31})
         for g in choices:
             c.ns.BuildGuideRoute(g,False);before=order(g)
-            # QuestieDB raises Bring Back a Bang from level 31 to 32, moving
-            # its three fixed stages into the 31-40 chapter.
-            self.assertEqual(len(list(g.fixedPlan.values())),{21:216,31:108}[g.sectionLow])
+            # Four separate mounts and the newly mapped elite supplies appear in the later chapter.
+            self.assertEqual(len(list(g.fixedPlan.values())),{21:216,31:114}[g.sectionLow])
             self.assertEqual({r.id for r in g.records.values()},{s.id for s in g.fixedPlan.values()})
             c.lua.globals().finished[455]=True;c.ns.active[98246]='Trying Times'
             c.ns.BuildGuideRoute(g,False);self.assertEqual(order(g),before)
@@ -90,11 +89,19 @@ class WetlandsCoverageTests(unittest.TestCase):
 
     def test_unknown_elites_and_existing_actual_gates_are_preserved(self):
         for ident in [87318,87491,88756,88757,88758]:
-            q=self.quests[ident];self.assertEqual(q['questType'],'Elite');self.assertTrue(q.get('starts'));self.assertTrue(q.get('ends'));self.assertFalse(q.get('objectives'))
+            q=self.quests[ident];self.assertEqual(q['questType'],'Elite');self.assertTrue(q.get('starts'));self.assertTrue(q.get('ends'))
+        for ident in (87318,87491,88758):
+            self.assertFalse(self.quests[ident].get('objectives'))
+        point, = self.quests[88756]['objectives']
+        self.assertEqual((point['mapID'],point['entityID'],point['itemID'],point['quantity']),(1437,673206,280806,3))
+        self.assertCountEqual([p['itemID'] for p in self.quests[88757]['objectives']],[284705,284150,284146])
         self.assertFalse(self.quests[484].get('prerequisitesUnverified', False))
         self.assertNotIn('previousQuest', self.quests[484])
         self.assertEqual(self.quests[471]['prerequisiteAny'],[484])
-        for ident in [98208,98246,98293]:self.assertTrue(self.quests[ident]['objectiveLocationsIncomplete'])
+        for ident,item,count in [(98208,279915,1),(98246,280132,12),(98293,280369,30)]:
+            point, = self.quests[ident]['objectives']
+            self.assertEqual((point['itemID'],point['quantity'],point['mapID']),(item,count,1437))
+            self.assertFalse(self.quests[ident].get('objectiveLocationsIncomplete'))
 
     def test_menethil_ship_paths_keep_explicit_boarding_and_arrival(self):
         c=client('Alliance',level=25)

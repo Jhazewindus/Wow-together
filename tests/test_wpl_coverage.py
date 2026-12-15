@@ -79,11 +79,15 @@ class WplCoverageTests(unittest.TestCase):
         self.assertFalse(c.ns.CatalogueIdentityAllowed(8416,c.ns.profile)[0])
 
     def test_full_fixed_guide_and_mid_zone_progress_preserve_required_actions(self):
-        for faction,class_id,count in [('Horde',9,204),('Alliance',9,210),('Alliance',2,216)]:
+        for faction,class_id,count in [('Horde',9,207),('Alliance',9,213),('Alliance',2,219)]:
             c=client(faction,class_id=class_id,level=55);c.ns.guideLevel='all'
             choices=[g for g in c.ns.LevelingGuideChoices().values()if g.zone=='Western Plaguelands']
             self.assertEqual(len(choices),1);g=choices[0];c.ns.BuildGuideRoute(g,False)
             self.assertEqual(len(list(g.fixedPlan.values())),count)
+            # Each character gets only their own three stages of A Cousin Abroad.
+            cousin = 92842 if faction == 'Alliance' else 97319
+            stages = [(s.id, s.kind) for s in g.fixedPlan.values() if s.id in (92842, 97319)]
+            self.assertEqual(stages, [(cousin, kind) for kind in 'aqt'])
             before=order(g);self.assertEqual({r.id for r in g.records.values()},{s.id for s in g.fixedPlan.values()})
             c.lua.globals().finished[5215 if faction=='Alliance'else 5228]=True
             c.ns.active[5051]='Two Halves Become One';c.ns.BuildGuideRoute(g,False)

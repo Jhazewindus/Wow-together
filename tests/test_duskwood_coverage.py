@@ -31,7 +31,13 @@ class DuskwoodCoverageTests(unittest.TestCase):
   c=client('Alliance',class_id=7,level=35);c.ns.SetOption('classQuests',False)
   self.assertFalse(c.ns.ClassQuestEnabled(79362));self.assertFalse(c.ns.ClassQuestEnabled(79363));self.assertTrue(c.ns.ClassQuestEnabled(225));self.assertEqual(self.q[79362]['classMask'],64)
   self.assertEqual(self.q[90]['levelingExcluded'],'Cooking-only quest (skill 50)');self.assertTrue(self.q[90]['objectives']);self.assertTrue(self.q[90]['prerequisitesUnverified'])
-  for i in range(81733,81741):self.assertTrue(self.q[i]['objectiveLocationsIncomplete']);self.assertTrue(self.q[i]['missingRequirements']);self.assertEqual(self.q[i]['questType'],'Elite')
+  for i in range(81733,81741):self.assertEqual(self.q[i]['questType'],'Elite')
+  for i in (81733,81734,81735,81739,81740):
+   self.assertTrue(self.q[i]['objectiveLocationsIncomplete']);self.assertTrue(self.q[i]['missingRequirements'])
+  for i,source,item in ((81736,441114,219404),(81737,441113,219405),(81738,441119,219406)):
+   q=self.q[i];point,=q['objectives']
+   self.assertFalse(q.get('objectiveLocationsIncomplete'));self.assertFalse(q.get('missingRequirements'))
+   self.assertEqual((point['mapID'],point['entityID'],point['itemID'],point['quantity']),(1431,source,item,1))
   self.assertFalse(self.q[98447].get('starts'));self.assertFalse(self.q[98447].get('ends'));self.assertTrue(self.q[322]['prerequisitesUnverified'])
  def test_accepted_and_deferred_work_never_false_completes_atomic_guards(self):
   for faction,level,ids,active in [('Horde',42,[1383],1383),('Horde',42,[1383],None),('Alliance',35,[231],None),('Alliance',27,[81733,98447],81733)]:

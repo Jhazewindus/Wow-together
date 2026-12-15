@@ -142,8 +142,8 @@ def apply_fields(target, incoming):
         else: target[base]=union(target.get(base),value,mode=='remove')
 
 
-def read_beta_facts(root):
-    manifest=json.loads(MANIFEST.read_text()); texts={}
+def read_beta_facts(root, *, manifest_path=MANIFEST):
+    manifest=json.loads(manifest_path.read_text()); texts={}
     for name,checksum in manifest['files_sha256'].items():
         file=root/name
         if hashlib.sha256(file.read_bytes()).hexdigest()!=checksum: raise ValueError('Forever source needs review: '+name)
@@ -393,8 +393,13 @@ def event_point(row, quest, data, area_maps, basis):
 
 
 def merge_beta_facts(records, refs, entities, area_maps, root, preserve_item_sources=None):
+    return _merge_verified_facts(records, refs, entities, area_maps, read_beta_facts(root), preserve_item_sources)
+
+
+def _merge_verified_facts(records, refs, entities, area_maps, verified, preserve_item_sources=None):
+    """Share the factual merge across imports after verifying each source manifest."""
     preserve_item_sources=preserve_item_sources or set()
-    data, native_maps, provenance, origins = read_beta_facts(root)
+    data, native_maps, provenance, origins = verified
     for area,map_id in native_maps.items():
         if area in area_maps and area_maps[area] != map_id:
             raise ValueError('Native area/map identity conflicts with captured data: '+str(area))

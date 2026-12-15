@@ -18,10 +18,13 @@ class DungeonPrerequisiteSweepTests(unittest.TestCase):
         cls.quests = cls.catalogue['quests']
         cls.sweep = json.loads((ROOT / 'research/dungeon-prerequisite-sweep-2026-11-28.json').read_text())
 
-    def test_all_current_dungeon_gates_are_resolved(self):
+    def test_the_november_sweep_preserves_every_reviewed_dungeon_gate(self):
         report = scan()
-        self.assertEqual(report['counts']['unverifiedPrerequisiteMemberships'], 0)
-        self.assertEqual(report['unverifiedPrerequisiteMemberships'], [])
+        swept = {row['questID'] for row in self.sweep['memberships']}
+        unverified = {row['questID'] for row in report['unverifiedPrerequisiteMemberships']}
+        self.assertFalse(swept & unverified)
+        self.assertEqual(unverified - swept, {94969, 95056, 98830})
+        self.assertFalse(report['missingRecords'])
 
     def test_new_linear_series_relations_match_the_capture_manifest(self):
         for row in self.sweep['newlyVerifiedEdges']:

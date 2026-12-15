@@ -22,12 +22,15 @@ class DungeonLevelGateTests(unittest.TestCase):
         report = scan()
         self.assertEqual(report['counts'], {
             'dungeonCategories': 28,
-            'listedQuestMemberships': 382,
-            'uniqueListedQuests': 382,
+            'listedQuestMemberships': 388,
+            'uniqueListedQuests': 388,
             'missingCatalogueRecords': 0,
             'higherMinimumPrerequisiteEdges': 5,
-            'unverifiedPrerequisiteMemberships': 0,
+            'unverifiedPrerequisiteMemberships': 3,
         })
+        # No confirmed pickup gates for these newly listed instance quests.
+        self.assertCountEqual([row['questID'] for row in report['unverifiedPrerequisiteMemberships']],
+                              [94969, 95056, 98830])
         actual = {(edge['parentQuestID'], edge['questID'])
                   for edge in report['higherMinimumPrerequisites']}
         expected = {(parent, child) for _, parent, child, _, _ in HIGHER_LEVEL_PREQUESTS}

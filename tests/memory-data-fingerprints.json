@@ -3,8 +3,8 @@
   "datasets": {
     "catalogue": {
       "file": "QuestCatalogue.lua",
-      "sha256": "67e4675f0740d36ff4ba52a139579c4fa603c5a23f55056221f47493c58f1004",
-      "records": 5512
+      "sha256": "c458bcbd49ae0a309bfbdb49689798e99bc32f93092b3e457a5eacc6bc23d79c",
+      "records": 5951
     },
     "questEntities": {
       "file": "QuestCatalogue.lua",
