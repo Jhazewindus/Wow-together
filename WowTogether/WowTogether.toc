@@ -30,6 +30,7 @@ InstanceFacts.lua
 QuestNotes.lua
 QuestTips.lua
 Catalogue.lua
+QuestChains.lua
 Quests.lua
 SyncState.lua
 GuideXP.lua

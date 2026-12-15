@@ -440,10 +440,10 @@ end
 -- level rules for the quests of that guide and nothing else: required
 -- level, prerequisites, elite and skip rules all still apply.
 local function guideRecordSet(guide)
-    if guide.hardSet and guide.hardSetCount == #(guide.records or {}) then return guide.hardSet end
+    if guide.hardSet and guide.hardSetRecords == guide.records and guide.hardSetCount == #(guide.records or {}) then return guide.hardSet end
     local set = {}
     for _, record in ipairs(guide.records or {}) do set[record.id] = true end
-    guide.hardSet, guide.hardSetCount = set, #(guide.records or {})
+    guide.hardSet, guide.hardSetCount, guide.hardSetRecords = set, #(guide.records or {}), guide.records
     return set
 end
 
@@ -514,6 +514,11 @@ local function levelingValue(id, query)
     if not quest then return true end
     local level, key = ns.PartyLevelFloor(query)
     if not level then return nil end
+    -- The fight and XP filters apply to unfinished work. A ready reward
+    -- stays useful even after leaving the group or outleveling the zone.
+    if ns.active and ns.active[id] ~= nil and ns.readyToTurnIn and ns.readyToTurnIn[id] == true then
+        return true, "Turn in this ready quest."
+    end
     do
         local hard, why = ns.QuestTooHard(id, level)
         if hard then return false, why end
@@ -533,15 +538,20 @@ local function levelingValue(id, query)
     end
     local activeGuide = ns.routeSelection
     if ns.GuideEfficiencyMode(activeGuide) == "complete" and activeGuide
-        and (activeGuide.mode == "zone" or activeGuide.mode == "bundle") then
-        for _, record in ipairs(activeGuide.records or {}) do
-            if record.id == id then return true, "Complete the zone; this quest is in the selected guide." end
-        end
+        and (activeGuide.mode == "zone" or activeGuide.mode == "bundle") and guideRecordSet(activeGuide)[id] then
+        return true, "Complete the zone; this quest is in the selected guide."
     end
     local zoneFinishing = query and query.zoneFinishing
     if zoneFinishing == nil then zoneFinishing = ns.GuideZoneFinishing(activeGuide, nil, nil, query) end
     if zoneFinishing then
         if ns.active[id] ~= nil then
+            -- A normal on-level quest can be a single step. Near the end
+            -- of a bracket, the chain score alone would mark that step as
+            -- low value immediately after the player accepted it.
+            if not ns.Option("xpModel") and (quest.level or 0) >= preferredFloor(level)
+                and (quest.level or 0) <= level + 3 then
+                return true, "Finish the quest already in your log."
+            end
             local activeChain = ns.ChainValue(id, query)
             if activeChain and activeChain.baseline and not activeChain.included and not activeChain.committed then
                 activeChain.inLogLowValue = true
@@ -558,10 +568,6 @@ local function levelingValue(id, query)
     -- Keep the normal level/identity/prerequisite gates and explicit skips.
     local value = quest.level or 0
     if value == 0 then return true end
-    -- Handing in a finished quest is never too hard, whatever its level.
-    if ns.active and ns.active[id] ~= nil and ns.readyToTurnIn and ns.readyToTurnIn[id] == true then
-        return true, "Turn in this ready quest."
-    end
     if value > level + 3 and not ns.HardQuestsAllowed(id) then return false, "Above the lowest player's level range." end
     if ns.IsClassQuest(id) then return true, "Class progression." end
     if value >= preferredFloor(level) then return true end

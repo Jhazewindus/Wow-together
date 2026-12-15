@@ -665,8 +665,8 @@ local function questInZone(id, guide, records)
     if records[id] then return true end
     local quest = ns.CatalogueQuest(id)
     if not quest then return false end
-    for _, list in ipairs({quest.ends, quest.objectives, quest.starts}) do
-        for _, point in ipairs(type(list) == "table" and list or {}) do
+    for _, field in ipairs({"ends", "objectives", "starts"}) do
+        for _, point in ipairs(type(quest[field]) == "table" and quest[field] or {}) do
             if type(point) == "table" and point.mapID and point.mapID == homeMap(guide) then return true end
         end
     end
@@ -686,7 +686,6 @@ function ns.ZoneUnfinishedBusiness(guide)
     table.sort(ids)
     local state = ns.XPState and ns.XPState()
     local level = state and state.level or ns.profile and ns.profile.level
-    local alone = ns.ReadPublic(IsInGroup) ~= true and #(ns.partyNames or {}) == 0
     -- Is the quest handed in on this guide's map? Unknown ends count only for a quest the guide lists.
     local function endsHere(id)
         local quest = ns.CatalogueQuest(id)
@@ -698,18 +697,16 @@ function ns.ZoneUnfinishedBusiness(guide)
         return false
     end
     for _, id in ipairs(ids) do
-        -- Only quests the player can and will do keep them here: not ones
-        -- they skipped (a step is enough), not ones too hard for their level,
-        -- not elite ones while alone.
-        local doable = not (ns.GuideQuestHasSkips and ns.GuideQuestHasSkips(id) or ns.GuideQuestSkipped(id))
-            and not (ns.QuestTooHard and ns.QuestTooHard(id, level))
-            and not (alone and ns.IsGroupQuest(id) and ns.Option("soloEliteQuests") ~= true and not ns.QuestNearlyDone(id))
-        if doable and questInZone(id, guide, records) then
+        -- Once the work is finished a local turn-in needs no group. In
+        -- particular, disbanding after an elite fight must not cause the
+        -- path to leave its reward behind. Explicit skips still win.
+        local skipped = ns.GuideQuestHasSkips and ns.GuideQuestHasSkips(id) or ns.GuideQuestSkipped(id)
+        if not skipped and questInZone(id, guide, records) then
             local title = ns.QuestTitle(id) or ("quest " .. id)
             if ns.readyToTurnIn and ns.readyToTurnIn[id] == true or ns.QuestProgressReady(ns.self, id) == true then
                 -- A hand-in elsewhere is part of the trip there, not a reason to stay.
                 if endsHere(id) then ready[#ready + 1] = title end
-            else
+            elseif not (ns.QuestTooHard and ns.QuestTooHard(id, level)) then
                 local close, fraction = ns.QuestNearlyDone(id)
                 if close then nearly[#nearly + 1] = title .. " (" .. math.floor(fraction * 100 + 0.5) .. "%)" end
             end
@@ -815,6 +812,9 @@ function ns.LevelingPathChain(state)
         setAsideZone(guide)
         ns.LevelingPath(function(result)
             if not result or not ns.LevelingPathFollowing() or ns.routeSelection ~= guide then return end
+            -- The path calculation can span several frames. Finishing an
+            -- objective or entering combat in that time cancels the move.
+            if ns.RouteInCombat() or ns.routePlanning or ns.guideScanning or holdFor(guide) then return end
             local following
             for _, step in ipairs(result.steps) do
                 if not sameZone(step, guide) then following = step; break end

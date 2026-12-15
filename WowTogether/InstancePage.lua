@@ -19,12 +19,12 @@ local STEP_HEIGHT, QUEST_HEIGHT, HEAD_HEIGHT, REQUIRE_HEIGHT = 26, 48, 30, 62
 
 local function colors() return ns.UIColors end
 
-local function questState(id)
+local function questState(id, query)
     if ns.active and ns.active[id] ~= nil then
-        local ready = ns.readyToTurnIn and ns.readyToTurnIn[id] == true
+        local ready = ns.readyToTurnIn[id] == true or ns.QuestProgressReady(ns.self, id)
         return ready and "ready" or "active"
     end
-    if ns.CatalogueCompletion and ns.CatalogueCompletion(ns.self, id) == true then return "done" end
+    if ns.CatalogueCompletion and ns.CatalogueCompletion(ns.self, id, query) == true then return "done" end
     return "open"
 end
 
@@ -38,27 +38,8 @@ local function placeOf(id)
     return giver or zone
 end
 
--- What still has to be done before a quest can be picked up: its unfinished
--- prerequisites, nearest first, following the chain back.
-function ns.QuestLeadIn(id, limit)
-    local list, seen, current = {}, {[id] = true}, id
-    for _ = 1, limit or 12 do
-        local previous
-        for _, candidate in ipairs(ns.CataloguePrerequisiteIDs(current)) do
-            if not seen[candidate] and ns.CatalogueQuest(candidate)
-                and ns.CatalogueIdentityAllowed(candidate, ns.profile) ~= false then previous = candidate; break end
-        end
-        if not previous then break end
-        seen[previous] = true
-        if questState(previous) == "done" then break end      -- Everything before a finished step is finished too.
-        table.insert(list, 1, previous)
-        current = previous
-    end
-    return list
-end
-
 -- The page as a flat list of rows.
-local function build(instance)
+local function build(instance, query)
     local items, key = {}, instance.key
     local access = ns.InstanceAccess(key)
     local needs = {}
@@ -68,8 +49,8 @@ local function build(instance)
         for _, status in ipairs(access) do
             items[#items + 1] = {kind = "require", status = status}
             for index, id in ipairs(status.chain or {}) do
-                local state = questState(id)
-                if status.state == "have" or (status.done and index <= status.done) then state = "done" end
+                local done = status.state == "have" or (status.done and index <= status.done)
+                local state = done and "done" or questState(id, query)
                 items[#items + 1] = {kind = "step", id = id, index = index, state = state,
                     current = id == status.nextID and status.state ~= "have"}
             end
@@ -81,29 +62,50 @@ local function build(instance)
         if entry.owner ~= key then
             if not shown then items[#items + 1] = {kind = "head", text = "ALSO DONE IN HERE"}; shown = true end
             for _, id in ipairs(entry.steps) do
-                items[#items + 1] = {kind = "step", id = id, state = questState(id), note = entry.title}
+                items[#items + 1] = {kind = "step", id = id, state = questState(id, query), note = entry.title}
             end
         end
     end
-    -- A quest already listed above as a step is not listed again below.
-    local listed = {}
-    for _, item in ipairs(items) do if item.kind == "step" then listed[item.id] = true end end
+    -- The lightweight route preview does not load Questie pickup points.
+    -- Check each missing pickup once, including access and shared steps.
+    local listed, checked = {}, {}
+    local function fillStart(id)
+        if ns.QuestieFillStart and not checked[id] then
+            checked[id] = true
+            ns.QuestieFillStart(id)
+        end
+    end
+    for _, item in ipairs(items) do
+        if item.kind == "step" then
+            listed[item.id] = true
+            if item.state == "open" then fillStart(item.id) end
+        end
+    end
     local quests = {}
     for _, id in ipairs(instance.ids or {}) do
         if not listed[id] and ns.DungeonQuestRelevant(id) == true then
-            local lead = ns.QuestLeadIn(id)
-            -- Positions this addon lacks are taken from QuestieDB when it is installed.
-            if ns.QuestieFillStart then
-                ns.QuestieFillStart(id)
-                if lead[1] then ns.QuestieFillStart(lead[1]) end
+            local state, lead = questState(id, query), {}
+            local goal = state == "open" and not ns.GuideQuestSkipped(id)
+                and not ns.CatalogueAlternativeTaken(id, ns.self, query)
+            if goal then
+                lead = ns.QuestLeadIn(id, nil, nil, query)
+                fillStart(id)
+                for _, parent in ipairs(lead) do if not ns.active[parent] then fillStart(parent) end end
             end
-            quests[#quests + 1] = {kind = "quest", id = id, state = questState(id), lead = lead,
+            local nextID, action, available, source
+            if state ~= "done" then nextID, action, available, source = ns.QuestChainNext(id, lead, query) end
+            -- The planner visits another dungeon for a prerequisite item
+            -- only. An item for the run itself is collected inside.
+            local canRoute = goal and available == true and (not source or nextID ~= id and source.key ~= key)
+            quests[#quests + 1] = {kind = "quest", id = id, state = state, lead = lead,
+                nextID = nextID, action = action, available = canRoute,
                 party = ns.QuestiePartyLine and ns.QuestiePartyLine(id) or nil}
         end
     end
     local rank = {ready = 1, active = 2, open = 3, done = 4}
     table.sort(quests, function(a, b)
         if rank[a.state] ~= rank[b.state] then return rank[a.state] < rank[b.state] end
+        if a.available ~= b.available then return a.available end
         if #a.lead ~= #b.lead then return #a.lead < #b.lead end      -- Ones you can pick up now before ones with a chain ahead.
         return a.id < b.id
     end)
@@ -143,25 +145,32 @@ local function makeRow(parent)
 end
 
 local function showQuest(id)
-    if type(ns.ShowQuestDetails) == "function" then ns.ShowQuestDetails(id) end
+    if not ns.RouteInCombat() and type(ns.ShowQuestDetails) == "function" then ns.ShowQuestDetails(id) end
 end
 
 local function draw(frame)
+    if ns.RouteInCombat() then frame.refreshPending = true; return end
+    frame.refreshPending = nil
     local instance = frame.instance
     if not instance then return end
-    local items, counts, needs = build(instance)
-    local hasAccessRoute = false
-    for _, status in ipairs(ns.InstanceAccess(instance.key)) do
-        if status.state ~= "have" and type(status.chain) == "table" and #status.chain > 0 then
-            hasAccessRoute = true; break
-        end
+    local query = ns.NewQuestQuery()
+    -- Recheck the level and the remaining goals when a quest changes while
+    -- this page is open. Do not retain a stale refusal or lead-up caption.
+    if instance.group then
+        local guide, why = ns.DungeonGuide(instance.group, nil, query)
+        instance.preview = guide and {ahead = guide.ahead == true, opensAt = guide.opensAt, quests = #guide.records}
+            or {refused = why}
     end
+    local items, counts, needs = build(instance, query)
     local width = (frame.content:GetWidth() or 580)
     frame.title:SetText(instance.name)
     frame.subtitle:SetText(instance.subtitle or "")
-    local pending = {}
+    local pending, hasAccessRoute = {}, false
     for _, status in ipairs(needs) do
-        if status.state ~= "have" then pending[#pending + 1] = status.title end
+        if status.state ~= "have" then
+            pending[#pending + 1] = status.title
+            if status.chain and #status.chain > 0 then hasAccessRoute = true end
+        end
     end
     frame.summary:SetText((#pending > 0 and ("Still needed: " .. table.concat(pending, ", ") .. "  •  ") or (#needs > 0 and "You can get in  •  " or ""))
         .. (counts.open + counts.active + counts.ready + counts.done > 0
@@ -200,24 +209,35 @@ local function draw(frame)
                 or status.total and (status.done .. " of " .. status.total .. " steps") or "Not yet")
             row.right:SetTextColor(unpack(done and colors().success or gold))
             row.line:SetPoint("TOPLEFT", 12, -27); row.line:SetWidth(width - 24)
+            local how = status.how or (status.state == "have" and ns.InstanceAccessHow and ns.InstanceAccessHow(entry))
             row.line:SetText(status.state == "open" and (entry.note or "")
                 or ((entry.everyone and "Everyone in the group needs it" or "One member of the group needs it")
-                    .. (entry.scope and (", for " .. entry.scope) or "") .. ". " .. (ns.InstanceAccessHow and ns.InstanceAccessHow(entry) or entry.drop or entry.note or "")))
+                    .. (entry.scope and (", for " .. entry.scope) or "") .. ". " .. (how or entry.drop or entry.note or "")))
             row.second:SetPoint("TOPLEFT", 12, -42); row.second:SetWidth(width - 24)
             row.second:SetText(entry.uncertain or "")
             row.second:SetTextColor(1, 0.6, 0.3)
             y = y + REQUIRE_HEIGHT + 4
         elseif item.kind == "step" then
             local quest = ns.CatalogueQuest(item.id)
-            row:SetHeight(STEP_HEIGHT)
-            row.icon:Show(); row.icon:SetPoint("LEFT", 14, 0); row.icon:SetTexture(STATE_ICON[item.state])
-            row.title:SetPoint("LEFT", 38, 0); row.title:SetWidth(width * 0.42)
+            local accepted = item.state == "active" or item.state == "ready"
+            local offset, right = accepted and 8 or 0, item.current and 96 or 12
+            row:SetHeight(STEP_HEIGHT + 2 * offset)
+            row.icon:Show(); row.icon:SetPoint("LEFT", 14, offset); row.icon:SetTexture(STATE_ICON[item.state])
+            row.title:SetPoint("LEFT", 38, offset); row.title:SetWidth(width * 0.42)
             row.title:SetText((item.index and (item.index .. ". ") or "") .. (item.title or quest and quest.title or ("Quest " .. item.id)))
             row.title:SetTextColor(unpack(item.state == "done" and muted or (item.current and gold or text)))
             local state = item.current and (item.state == "open" and "Next" or STATE_TEXT[item.state]) or STATE_TEXT[item.state]
-            row.right:SetPoint("RIGHT", item.current and -96 or -12, 0); row.right:SetWidth(width * 0.42)
-            row.right:SetText(item.state == "done" and "Done" or ((item.note and (item.note .. "  •  ") or "")
-                .. (state ~= "" and (state .. "  •  ") or "") .. (item.place or placeOf(item.id) or (ns.QuestStartNote and ns.QuestStartNote(item.id)) or "")))
+            row.right:SetPoint("RIGHT", -right, offset); row.right:SetWidth(width * 0.58 - right - 46)
+            if accepted then
+                row.line:SetPoint("BOTTOMLEFT", 38, 5)
+                row.line:SetWidth(width - right - 38)
+                local action = ns.QuestChainAction(item.id, query)
+                row.line:SetText(action)
+            elseif item.state == "open" then
+                local place = item.place or placeOf(item.id) or (ns.QuestStartNote and ns.QuestStartNote(item.id))
+                if place then state = (state ~= "" and state .. "  •  " or "") .. place end
+            end
+            row.right:SetText(item.state == "done" and "Done" or (item.note and (item.note .. "  •  ") or "") .. state)
             row.right:SetTextColor(unpack(item.state == "done" and colors().success or muted))
             if item.current then
                 row.go:Show(); row.go:SetPoint("RIGHT", -8, 0); row.go.caption:SetText("Show")
@@ -225,7 +245,7 @@ local function draw(frame)
             end
             -- A quest borrowed from Attune that this addon has no record of cannot be opened here.
             if not item.borrowed or item.known then row:SetScript("OnClick", function() showQuest(item.id) end) end
-            y = y + STEP_HEIGHT
+            y = y + row:GetHeight()
         else
             local quest = ns.CatalogueQuest(item.id)
             row:SetHeight(QUEST_HEIGHT)
@@ -237,17 +257,18 @@ local function draw(frame)
             row.right:SetTextColor(unpack(item.state == "done" and colors().success or muted))
             row.line:SetPoint("TOPLEFT", 36, -27); row.line:SetWidth(width - 140)
             local leadCount = #item.lead
-            if item.state ~= "open" then
-                row.line:SetText(item.state == "done" and "" or (placeOf(item.id) and ("From " .. placeOf(item.id)) or ""))
-            elseif leadCount > 0 then
-                local first = ns.CatalogueQuest(item.lead[1])
-                row.line:SetText(leadCount .. (leadCount == 1 and " quest" or " quests") .. " first, starting with "
-                    .. (first and first.title or "a quest") .. (placeOf(item.lead[1]) and (" (" .. placeOf(item.lead[1]) .. ")") or ""))
-                row.line:SetTextColor(unpack(gold))
+            local hasLead = item.state == "open" and leadCount > 0
+            row.line:SetTextColor(unpack(hasLead and gold or muted))
+            if hasLead then
+                row.title:SetWidth(width - 240)
+                row.line:SetText(leadCount .. (leadCount == 1 and " quest" or " quests") .. " first  •  " .. ns.QuestTitle(item.nextID))
+                row.second:SetPoint("TOPLEFT", 36, -44)
+                row.second:SetWidth(width - 140)
+                row.second:SetTextColor(unpack(muted))
+                row.second:SetText(item.action)
+                row:SetHeight(QUEST_HEIGHT + 17)
             else
-                row.line:SetText(placeOf(item.id) and ("Pick up from " .. placeOf(item.id))
-                    or ns.QuestStartNote and ns.QuestStartNote(item.id) or "Pickup location not known")
-                row.line:SetTextColor(unpack(muted))
+                row.line:SetText(item.state == "done" and "" or item.action)
             end
             -- Who else in the group has it, as Questie has heard from them.
             if item.party then
@@ -255,12 +276,23 @@ local function draw(frame)
                 row.line:SetText((shown ~= "" and (shown .. "  •  ") or "") .. "Group: " .. item.party)
             end
             if item.state == "open" then
-                local target = item.lead[1] or item.id
-                row.go:Show(); row.go:SetPoint("BOTTOMRIGHT", -8, 6); row.go.caption:SetText(leadCount > 0 and "First step" or "Show")
-                row.go:SetScript("OnClick", function() showQuest(target) end)
+                local routeable = instance.group and item.available and not instance.preview.refused
+                row.go:Show()
+                row.go:SetPoint("BOTTOMRIGHT", -8, 6)
+                row.go.caption:SetText(routeable and "Route" or "Details")
+                row.go:SetScript("OnClick", function()
+                    if ns.RouteInCombat() then return end
+                    if not routeable then return showQuest(item.id) end
+                    local started, why = ns.ShowDungeonQuests(instance.group, true, item.id)
+                    if started then frame:Hide()
+                    else
+                        frame.hint:SetText(why or "Check the quest details for the next step.")
+                        frame.hint:SetTextColor(1, 0.6, 0.3)
+                    end
+                end)
             end
             row:SetScript("OnClick", function() showQuest(item.id) end)
-            y = y + QUEST_HEIGHT + 4
+            y = y + row:GetHeight() + 4
         end
         row:Show()
     end
@@ -271,8 +303,9 @@ local function draw(frame)
     frame.collect:SetShown(group ~= nil or hasAccessRoute)
     if group then
         frame.collect.caption:SetText("Start quest route")
-        frame.collect:SetEnabled(counts.open + counts.active + counts.ready > 0)
+        frame.collect:SetEnabled(instance.preview and not instance.preview.refused)
         frame.collect:SetScript("OnClick", function()
+            if ns.RouteInCombat() then return end
             local started, why = ns.ShowDungeonQuests(group, true)
             if started == false then
                 frame.instance.note = why            -- It could not start: the page says why.
@@ -285,6 +318,7 @@ local function draw(frame)
         frame.collect.caption:SetText("Start attunement route")
         frame.collect:SetEnabled(type(ns.BuildInstanceAccessGuide) == "function")
         frame.collect:SetScript("OnClick", function()
+            if ns.RouteInCombat() then return end
             local guide = ns.BuildInstanceAccessGuide(instance.key)
             if guide then ns.RequestStartRoute(guide) end
         end)
@@ -304,7 +338,7 @@ local function draw(frame)
     elseif hasAccessRoute then
         hint = "Leads you through the remaining attunement quests and their prerequisites."
     else
-        hint = "Press Show on the next step to see where it starts."
+        hint = "Press Show on the next step for quest details."
     end
     frame.hint:SetText(hint)
     frame.hint:SetTextColor(unpack(warn and {1, 0.6, 0.3} or colors().muted))
@@ -316,20 +350,24 @@ end
 
 function ns.RefreshInstancePage()
     local frame = ns.instancePage
-    if frame and frame:IsShown() then draw(frame) end
+    if frame and frame:IsShown() then
+        frame.instance.note = nil
+        draw(frame)
+    end
 end
 
 -- `instance`: a dungeon group from ns.DungeonGroups(), or a raid from ns.instanceRaids.
 -- `note`: something to tell the player on the page, such as why a route could not start.
 function ns.ShowInstancePage(instance, note)
-    if type(instance) ~= "table" then return false end
+    if type(instance) ~= "table" or ns.RouteInCombat() then return false end
     ns.ReadProfile(); ns.ReadQuests()
     if not ns.instancePage then
         local frame = CreateFrame("Frame", "WowTogetherInstancePage", UIParent, "BackdropTemplate")
         ns.instancePage = frame
         frame:SetSize(WIDTH, HEIGHT); frame:SetPoint("CENTER"); frame:SetFrameStrata("DIALOG"); frame:SetClampedToScreen(true)
         frame:SetToplevel(true); frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-        frame:SetScript("OnDragStart", frame.StartMoving); frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+        frame:SetScript("OnDragStart", function(self) if not ns.RouteInCombat() then self:StartMoving() end end)
+        frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
         ns.UIPanel(frame, colors().background); ns.UIClose(frame)
         frame.title = ns.UILabel(frame, "GameFontNormalLarge", 20); frame.title:SetPoint("TOPLEFT", 22, -20)
         frame.subtitle = ns.UILabel(frame, nil, 11, colors().muted); frame.subtitle:SetPoint("TOPLEFT", 22, -48)
@@ -353,9 +391,10 @@ function ns.ShowInstancePage(instance, note)
         if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "WowTogetherInstancePage") end
     end
     local frame = ns.instancePage
-    local group = instance.ids and instance.definition ~= nil and instance or (instance.ids and instance) or nil
+    local group = instance.ids and instance or nil
+    local summary = group and group.definition and group.definition.entrances and ns.DungeonOverviewSummary(group)
     frame.instance = {key = instance.key, name = instance.name, ids = instance.ids or {}, group = group,
-        subtitle = group and ns.DungeonOverviewSummary(group) ~= "" and ns.DungeonOverviewSummary(group)
+        subtitle = summary and summary ~= "" and summary
             or ("Level " .. tostring(instance.level or "?") .. (instance.where and (" • " .. instance.where) or "") .. (instance.note and (". " .. instance.note) or ""))}
     frame.instance.note = type(note) == "string" and note or nil
     -- Where the door is: a dungeon's entrance, or a raid's.
@@ -372,26 +411,35 @@ function ns.ShowInstancePage(instance, note)
     end
     frame.door:SetShown(frame.instance.door ~= nil and ns.ShowEntranceOnMap ~= nil)
     frame.door:SetScript("OnClick", function()
+        if ns.RouteInCombat() then return end
         if ns.ShowEntranceOnMap and ns.ShowEntranceOnMap(frame.instance.door) and ns.Print then
             ns.Print("Marked the entrance of " .. tostring(frame.instance.name) .. " on your map: " .. tostring(ns.PlaceText(frame.instance.door)) .. ".")
         end
     end)
-    -- What the route button will do, worked out once when the page opens.
-    if group and type(ns.DungeonGuide) == "function" then
-        local okay, guide, why = pcall(ns.DungeonGuide, group)
-        if okay then frame.instance.preview = guide and {ahead = guide.ahead == true, opensAt = guide.opensAt, quests = #guide.records} or {refused = why} end
-    end
     frame.scroll:SetVerticalScroll(0)
     draw(frame); frame:Show(); frame:Raise()
     return true
 end
 
--- Keep the page current while it is open.
-for _, event in ipairs({"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UPDATE_DELAYED"}) do
+-- Coalesce quest events for the two views. A quest accepted while its
+-- details are open should no longer show the earlier pickup or refusal.
+local function refreshQuestViews()
+    ns.instancePageQueued = nil
+    ns.RefreshInstancePage()
+    ns.RefreshQuestDetails()
+end
+
+for _, event in ipairs({"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_WATCH_UPDATE", "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED"}) do
     ns.On(event, function()
-        if ns.instancePage and ns.instancePage:IsShown() and not ns.instancePageQueued then
+        if not ns.instancePageQueued and (ns.instancePage and ns.instancePage:IsShown()
+            or ns.questDetails and ns.questDetails:IsShown()) then
             ns.instancePageQueued = true
-            ns.After("timer:InstancePage", 0.5, function() ns.instancePageQueued = nil; ns.RefreshInstancePage() end)
+            ns.After("timer:InstancePage", 0.5, refreshQuestViews)
         end
     end)
 end
+
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if ns.instancePage and ns.instancePage.refreshPending then ns.RefreshInstancePage() end
+    if ns.questDetails and ns.questDetails.refreshPending then ns.RefreshQuestDetails() end
+end)

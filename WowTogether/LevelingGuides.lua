@@ -393,23 +393,26 @@ end
 -- So a part also takes every quest of the zone above its range that the
 -- character may take at their present level, with what leads up to it. As
 -- the character levels, more of the zone qualifies, and the part being
--- followed is built again (ns.RefreshZoneGuideForLevel). The rules that
+-- followed grows in place (ns.RefreshZoneGuideForLevel). The rules that
 -- hold back quests too far above the character still decide what is offered
 -- now; this only decides what belongs to the guide.
-local function reachSeeds(entry, low, high)
+local function reachSeeds(entry, low, high, previousLevel)
     local level = ns.profile and ns.profile.level
     local ids = {}
     if not ns.GuideInteger(level, 255) or level < 1 then return ids end
-    -- Only the part the character is in reaches upward. The parts below it are history, and
-    -- the parts above it hold those quests in their own right.
-    if level < low or level > high then return ids end
+    -- Older sections in the browser stay as they were. A player still
+    -- following one across a bracket can keep its newly unlocked quests.
+    if level < low or level > high and not previousLevel then return ids end
     for _, id in ipairs(entry.ids) do
         local quest = ns.CatalogueQuest(id)
         -- Ten levels above the character is the limit: a quest further off than that with a low
         -- required level is an oddity in the data, not part of what the zone offers now.
         if recordEnabled(id) and (quest.level or 0) > high and (quest.level or 0) <= level + 10
             and ns.GuideInteger(quest.minLevel, 255)
-            and quest.minLevel <= level and localWork(quest, entry.mapID) then ids[#ids + 1] = id end
+            and quest.minLevel <= level and localWork(quest, entry.mapID)
+            and (level <= high or quest.minLevel > previousLevel or quest.level > previousLevel + 10) then
+            ids[#ids + 1] = id
+        end
     end
     table.sort(ids, function(a, b)
         local first, second = ns.CatalogueQuest(a), ns.CatalogueQuest(b)
@@ -419,14 +422,18 @@ local function reachSeeds(entry, low, high)
     return ids
 end
 
+local function addReachable(records, seen, entry, low, high, previousLevel)
+    -- Each comes with what leads up to it, but does not drag in the rest of its series: whatever
+    -- of that the character may take is a seed in its own right.
+    for _, id in ipairs(reachSeeds(entry, low, high, previousLevel)) do
+        addChain(records, seen, id, ns.CatalogueQuest(id).level or high)
+    end
+end
+
 local function sectionRecords(entry, low, high)
     local records, seen = {}, {}
     for _, id in ipairs(sectionSeeds(entry, low, high)) do addChain(records, seen, id, high + 3) end
-    -- Each comes with what leads up to it, but does not drag in the rest of its series: whatever
-    -- of that the character may take is a seed in its own right.
-    for _, id in ipairs(reachSeeds(entry, low, high)) do
-        addChain(records, seen, id, ns.CatalogueQuest(id).level or high)
-    end
+    addReachable(records, seen, entry, low, high)
     return records
 end
 
@@ -615,6 +622,21 @@ function nextZoneBaseline(currentGuide, afterCurrentBand)
         mapID = nextEntry.mapID, rangeLow = nextLow, rangeHigh = nextHigh, records = entryRecords(nextEntry)}
 end
 
+-- Look up live quests against the zone's membership, even if they are
+-- outside the selected ten-level band. Accepting a quest already proves
+-- its pickup, so there is no need to add its earlier steps.
+local function addLogQuests(records, seen, entry)
+    local ids = {}
+    for id in pairs(ns.active or {}) do
+        if entry.seen[id] and not seen[id] and recordEnabled(id) then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local record = ns.CatalogueRecord(id)
+        if record then records[#records + 1], seen[id] = record, true end
+    end
+end
+
 local function buildChoice(entry, low, high, query, section)
     query = query or ns.NewQuestQuery()
     local relevant, search = 0, {entry.title, entry.zone}
@@ -646,12 +668,7 @@ local function buildChoice(entry, low, high, query, section)
     if section and ns.active then
         local have = {}
         for _, record in ipairs(records) do have[record.id] = true end
-        for _, id in ipairs(entry.ids) do
-            if not have[id] and ns.active[id] ~= nil and recordEnabled(id) then
-                local record = ns.CatalogueRecord(id)
-                if record then records[#records + 1] = record; have[id] = true end
-            end
-        end
+        addLogQuests(records, have, entry)
     end
     for _, record in ipairs(records) do
         if ns.ClassQuestEnabled(record.id) then enabled[#enabled + 1] = record end
@@ -679,6 +696,7 @@ local function buildChoice(entry, low, high, query, section)
         priority = ns.ZonePreference(mapID) + (entry.mode == "zone" and 30 or 0) + (located > 0 and 10 or 0)}
     if section then
         guide.zoneGuideKey, guide.sectionLow, guide.sectionHigh = entry.key, low, high
+        guide.reachLevel = ns.profile and ns.profile.level
         guide.key = entry.key .. ":levels:" .. low .. "-" .. high
         guide.title = entry.title .. " • Levels " .. low .. "–" .. high
         -- Dependency outliers must not inflate the section's displayed band.
@@ -955,32 +973,90 @@ function ns.LevelingZoneTransition()
 end
 
 
--- The part of a zone guide being followed, built again for the character's
--- level: on a level-up more of the zone can be taken, and those quests join.
-function ns.RefreshZoneGuideForLevel()
+-- A quest can enter the log after the guide starts. Check only a new,
+-- complete log snapshot or a level change, and only the selected zone.
+-- Rebuilding every zone in the browser and activating the result would
+-- discard the old steps, navigation history and XP checkpoint.
+local function extendZoneGuide()
     local guide = ns.routeSelection
-    if type(guide) ~= "table" or guide.mode ~= "zone" or not guide.sectionLow then return false end
-    if ns.RouteInCombat and ns.RouteInCombat() then
-        if ns.After then ns.After("timer:LevelingGuides", 5, ns.RefreshZoneGuideForLevel) end
-        return false
+    if not guide or guide.mode ~= "zone" or not guide.zoneGuideKey
+        or not ns.GuideInteger(guide.sectionLow, 255) or not ns.GuideInteger(guide.sectionHigh, 255)
+        or guide.sharedBy or guide.catchup or not ns.questReady or ns.guideScanning or ns.routePlanning
+        or ns.preparedLevelingRoute then return false end
+    local level = ns.profile and ns.profile.level
+    if not ns.GuideInteger(level, 255) or level == 0 then return false end
+    local previousLevel = ns.GuideInteger(guide.reachLevel, 255) and guide.reachLevel
+    local levelUp = previousLevel and level > previousLevel
+    -- ReadQuests replaces the snapshot on any objective update. No guide
+    -- work is needed if the log has not gained a quest since the last pass.
+    if not levelUp and guide.zoneLogSnapshot then
+        if guide.zoneLogSnapshot == ns.active then return false end
+        local gained
+        for id in pairs(ns.active) do
+            if not guide.zoneLogSnapshot[id] then gained = true; break end
+        end
+        if not gained then guide.zoneLogSnapshot = ns.active; return false end
     end
-    local fresh
-    for _, choice in ipairs(ns.LevelingGuideChoices(true, nil, "all")) do
-        if choice.key == guide.key then fresh = choice; break end
+    -- Neither marker advances during combat. The ordinary post-combat
+    -- progress refresh picks up both changes without a repeating timer.
+    if ns.RouteInCombat() then return false end
+    -- A resumed guide can precede the first opening of the guide browser.
+    rebuildIndex()
+    local entry = entries and entries[guide.zoneGuideKey]
+    if not entry then return false end
+    local records, seen = {}, {}
+    for index, record in ipairs(guide.records) do records[index], seen[record.id] = record, true end
+    addLogQuests(records, seen, entry)
+    local logged = #records
+    if levelUp or not previousLevel and level <= guide.sectionHigh then
+        addReachable(records, seen, entry, guide.sectionLow, guide.sectionHigh, previousLevel)
     end
-    if not fresh or #fresh.records <= #guide.records then return false end
-    local added = #fresh.records - #guide.records
-    fresh.continueOutsideLevels = guide.continueOutsideLevels
-    ns.ActivateRoute(fresh)
-    if ns.Refresh then ns.Refresh() end
-    if ns.Print then
-        ns.Print((guide.zone or "This zone") .. ": " .. added .. " more quest" .. (added == 1 and "" or "s")
-            .. " you can now take " .. (added == 1 and "has" or "have") .. " joined your guide.")
+    guide.reachLevel, guide.zoneLogSnapshot = level, ns.active
+    local added = #records - #guide.records
+    if added == 0 or #records > 512 then return false end
+
+    -- The persistence cache keys on the descriptor and plan. Replace those
+    -- without starting a new session or touching the currently followed step.
+    local fresh = {}
+    for key, value in pairs(guide) do fresh[key] = value end
+    fresh.records = records
+    local enabled = {}
+    for _, record in ipairs(records) do
+        if ns.ClassQuestEnabled(record.id) then enabled[#enabled + 1] = record end
     end
+    fresh.enabledCount, fresh.coverage = #enabled, ns.GuideLocationCoverage(enabled)
+    fresh.knownStops, fresh.hasPoint = fresh.coverage.pickups, fresh.coverage.pickups > 0
+    if guide.fixedPlan then
+        fresh.fixedPlan = ns.ExtendFixedGuidePlan(guide.fixedPlan, records, #guide.records + 1)
+        if #fresh.fixedPlan > 4096 then return false end
+    end
+    ns.routeSelection, ns.routeSignature = fresh, nil
+    ns.RouteHistoryScope(records)
+    local unlocked = #records - logged
+    if unlocked > 0 then
+        ns.Print("Added " .. unlocked .. " quest" .. (unlocked == 1 and "" or "s")
+            .. " to your " .. entry.zone .. " guide. Check which steps you can now take.")
+    end
+    return true, added
+end
+
+ns.hooks.routeBeforeUpdate[#ns.hooks.routeBeforeUpdate + 1] = extendZoneGuide
+
+function ns.RefreshZoneGuideForLevel()
+    local changed, added = extendZoneGuide()
+    if not changed then return false end
+    ns.Refresh(true)
     return true, added
 end
 
 ns.On("PLAYER_LEVEL_UP", function()
     -- The new level is not always readable the instant the event fires.
-    if ns.After then ns.After("timer:LevelingGuides", 2, function() ns.ReadProfile(); ns.RefreshZoneGuideForLevel() end) end
+    local guide = ns.routeSelection
+    if not guide or guide.mode ~= "zone" or not guide.sectionLow
+        or not C_Timer or type(C_Timer.After) ~= "function" then return end
+    ns.After("timer:LevelingGuides", 2, function()
+        if not ns.routeSelection or ns.routeSelection.key ~= guide.key then return end
+        ns.ReadProfile()
+        ns.RefreshZoneGuideForLevel()
+    end)
 end)

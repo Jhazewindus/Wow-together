@@ -623,7 +623,7 @@ function ns.CataloguePickupCheck(id, profile, key, query)
     if active and active[id] ~= nil then return true end
     local quest = ns.CatalogueQuest(id)
     if quest and (not profile or not profile.level or profile.level <= 0) then return nil, "Waiting for player level." end
-    if quest and quest.minLevel and profile.level < quest.minLevel then return false, "Requires level " .. quest.minLevel .. "." end
+    if quest and quest.minLevel and profile.level < quest.minLevel then return false, "Requires level " .. quest.minLevel .. ".", "minimum-level" end
     local identity, reason = ns.CatalogueIdentityAllowed(id, profile)
     if identity == false then return false, reason end
     local alternative, relation = alternativeTaken(id, key, query)
@@ -640,13 +640,13 @@ function ns.CataloguePickupCheck(id, profile, key, query)
     if offered == true and quest and quest.prerequisiteSource
         and (string.find(quest.prerequisiteSource, "^Identity%-matched unchanged quest:")
             or quest.prerequisiteSource == "Published converted-baseline prerequisites") then return true end
-    if prerequisites ~= true then return prerequisites, prerequisiteReason end
+    if prerequisites ~= true then return prerequisites, prerequisiteReason, prerequisites == false and "prerequisite" or nil end
     if offered == true then return true end
     if ns.LearnedPrerequisiteAllowed then
         local learned, learnedReason = ns.LearnedPrerequisiteAllowed(id, profile, key, query)
-        if learned ~= true then return learned, learnedReason end
+        if learned ~= true then return learned, learnedReason, learned == false and "prerequisite" or nil end
     end
-    if offered == false then return false, "This quest giver did not offer this quest at your current progress. Recheck after progressing." end
+    if offered == false then return false, "This quest giver did not offer this quest at your current progress. Recheck after progressing.", "missing-offer" end
     if quest and quest.pickupRequiresOffer then return false, "Confirm this quest at its NPC; its published eligibility is under review." end
     if identity ~= true then return identity, reason end
     if not quest then return true end
@@ -895,68 +895,166 @@ function ns.ReceiveCatalogueMessage(message, sender)
     return true, true
 end
 
-function ns.ShowQuestDetails(id)
-    local quest = ns.CatalogueQuest(id)
-    if not ns.questDetails then
-        local window = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-        window:SetSize(570, 330)
-        window:SetPoint("CENTER")
-        window:SetClampedToScreen(true)
-        window:SetFrameStrata("DIALOG")
-        ns.UIPanel(window, ns.UIColors.background)
-        ns.UIClose(window)
-        window.title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        window.title:SetPoint("TOPLEFT", 20, -22)
-        window.title:SetWidth(510)
-        window.title:SetJustifyH("LEFT")
-        window.body = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        window.body:SetPoint("TOPLEFT", 20, -66)
-        window.body:SetWidth(520)
-        window.body:SetJustifyH("LEFT")
-        window.body:SetJustifyV("TOP")
-        ns.questDetails = window
+-- Reuse a single scrollable window, including when a long chain branches.
+-- Following a link only inspects that quest. It never replaces a route.
+local function createQuestDetails()
+    local window = CreateFrame("Frame", "WowTogetherQuestDetails", UIParent, "BackdropTemplate")
+    window:SetSize(570, 450)
+    window:SetPoint("CENTER")
+    window:SetClampedToScreen(true)
+    window:SetFrameStrata("DIALOG")
+    window:SetToplevel(true)
+    window:EnableMouse(true)
+    ns.UIPanel(window, ns.UIColors.background)
+    ns.UIClose(window)
+    window.title = ns.UILabel(window, "GameFontNormalLarge", 17)
+    window.title:SetPoint("TOPLEFT", 20, -20)
+    window.title:SetWidth(405)
+    window.title:SetWordWrap(false)
+    window.back = ns.UIButton(window, "Back", 78, function()
+        if ns.RouteInCombat() then return end
+        local id = table.remove(window.history)
+        if id then ns.ShowQuestDetails(id, true) end
+    end)
+    window.back:SetPoint("TOPRIGHT", -52, -15)
+    ns.UIDivider(window, -52)
+    window.scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
+    window.scroll:SetPoint("TOPLEFT", 20, -65)
+    window.scroll:SetPoint("BOTTOMRIGHT", -40, 20)
+    window.content = CreateFrame("Frame", nil, window.scroll)
+    window.content:SetSize(505, 365)
+    window.scroll:SetScrollChild(window.content)
+    window.links = {}
+    window.nextStep = ns.UILabel(window.content, nil, 13, ns.UIColors.gold)
+    window.nextStep:SetPoint("TOPLEFT")
+    window.nextStep:SetWidth(500)
+    window.nextStep:SetWordWrap(true)
+    window.body = window.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    window.body:SetWidth(500)
+    window.body:SetJustifyH("LEFT")
+    window.body:SetJustifyV("TOP")
+    if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "WowTogetherQuestDetails") end
+    return window
+end
+
+local function chainLinks(window, id, query)
+    local info = {}
+    local lead = ns.QuestLeadIn(id, nil, info, query)
+    if ns.QuestieFillStart and not ns.active[id] and ns.Completed(id, query) ~= true then
+        ns.QuestieFillStart(id)
+        for _, parent in ipairs(lead) do if not ns.active[parent] then ns.QuestieFillStart(parent) end end
     end
-    local lines = {}
+    local nextID, action = ns.QuestChainNext(id, lead, query)
+    local heading = nextID ~= id and ns.QuestTitle(nextID) .. "  •  " or ""
+    window.nextStep:SetText(heading .. action)
+    local used, y = 0, window.nextStep:GetStringHeight() + 14
+    local function link(target, prefix)
+        used = used + 1
+        local row = window.links[used]
+        if not row then
+            row = ns.UIButton(window.content, "", 500, function()
+                if ns.RouteInCombat() then return end
+                window.history[#window.history + 1] = window.questID
+                ns.ShowQuestDetails(row.target, true)
+            end)
+            row:SetHeight(26)
+            row.caption:ClearAllPoints()
+            row.caption:SetPoint("LEFT", 10, 0)
+            row.caption:SetWidth(480)
+            row.caption:SetWordWrap(false)
+            row.caption:SetJustifyH("LEFT")
+            window.links[used] = row
+        end
+        local quest = ns.CatalogueQuest(target)
+        local level = quest and quest.level
+        local state = ns.active[target] and ((ns.readyToTurnIn[target] or ns.QuestProgressReady(ns.self, target))
+            and "Turn in" or "In your log") or level and ("Lv " .. level)
+        row.target = target
+        ns.UIButtonTone(row, target == nextID)
+        row.caption:SetText(prefix .. ns.QuestTitle(target) .. (state and "  •  " .. state or ""))
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:Show()
+        y = y + 29
+    end
+    for index, previous in ipairs(lead) do
+        local prefix = previous == nextID and "Next" or "Before"
+        if info[previous] then prefix = prefix .. " (one of " .. info[previous] .. ")" end
+        link(previous, prefix .. "  " .. index .. "/" .. #lead .. "   ")
+    end
+    for _, child in ipairs(ns.QuestChainFollowers(id, query)) do link(child, "Follow-up   ") end
+    for i = used + 1, #window.links do window.links[i]:Hide() end
+    window.body:ClearAllPoints()
+    window.body:SetPoint("TOPLEFT", 0, -y)
+    return y, info.truncated
+end
+
+local function drawQuestDetails(window, id)
+    local quest = ns.CatalogueQuest(id)
+    window.questID = id
+    window.back:SetShown(#window.history > 0)
+    window.title:SetText(ns.QuestTitle(id))
+    local query, lines = ns.NewQuestQuery(), {}
+    local y, truncated = chainLinks(window, id, query)
+    if truncated then lines[#lines + 1] = "Open a previous quest to see more of the chain." end
     if quest then
+        local tip
+        if ns.active[id] then
+            if not ns.readyToTurnIn[id] then tip = ns.QuestObjectiveNote(id) end
+        elseif ns.Completed(id, query) ~= true then
+            tip = ns.QuestClosingWarning(id)
+        end
+        if tip then lines[#lines + 1] = tip end
         lines[#lines + 1] = ns.CatalogueZone(quest) .. " • Quest level " .. (quest.level or "unknown")
-        lines[#lines + 1] = "Minimum level: " .. (quest.minLevel or "not supplied") .. " • Faction: " .. (quest.side or "not supplied")
+        lines[#lines + 1] = "Minimum level " .. (quest.minLevel or "unknown") .. " • " .. (quest.side or "Faction unknown")
         if ns.ClassQuestLabel(id) then lines[#lines + 1] = ns.ClassQuestLabel(id) end
-        if ns.IsRepeatableQuest(id) then lines[#lines + 1] = "Repeatable quest; excluded from automatic leveling guides." end
-        if quest.xp then lines[#lines + 1] = "Published base quest XP: " .. quest.xp .. "; actual reward varies by player level." end
+        if ns.IsRepeatableQuest(id) then lines[#lines + 1] = "Repeatable quest. Automatic leveling guides leave this out." end
+        if quest.xp then lines[#lines + 1] = quest.xp .. " base quest XP. The actual reward varies by player level." end
         local low, high = ns.PreferredQuestLevels()
         if low then
-            local _, reason = ns.LevelingValue(id)
-            lines[#lines + 1] = "Preferred leveling quest levels: " .. low .. "–" .. high .. "."
+            local _, reason = ns.LevelingValue(id, query)
+            lines[#lines + 1] = "Preferred quest levels " .. low .. "–" .. high .. "."
             if reason then lines[#lines + 1] = reason end
         end
         for _, item in ipairs(quest.requiredItems or {}) do
-            lines[#lines + 1] = "Bring " .. item.quantity .. " × " .. item.name .. (item.buyable and " • vendor-listed; check current availability" or " • item source not verified as buyable")
+            local known = not item.quantityUnknown and ns.GuideInteger(item.quantity) and item.quantity > 0
+            local name = ns.SafeTitle(item.name) or (item.itemID and "item " .. item.itemID) or "the required item"
+            lines[#lines + 1] = "Bring " .. (known and item.quantity .. " × " or "") .. name
+                .. (known and "" or " • Check the quantity in your quest log.")
+                .. (item.buyable and " • Check vendor stock." or "")
         end
-        if quest.starts and quest.starts[1] then lines[#lines + 1] = "Start: " .. quest.starts[1].name end
-        if quest.ends and quest.ends[1] then lines[#lines + 1] = "Return to: " .. quest.ends[1].name end
-        if quest.objectiveAlternatives then lines[#lines + 1] = "Alternative farming locations are known; the guide chooses one per objective." end
-        if quest.objectiveLocationsIncomplete then lines[#lines + 1] = "Some objective locations are still missing. Known areas and public quest-tracker locations are used when available." end
-        local _, reason = ns.CatalogueAllowed(id, ns.profile, ns.self)
-        if reason then lines[#lines + 1] = reason end
-        if quest.previousQuest then
-            lines[#lines + 1] = (quest.prerequisiteSource and "Reported prerequisite: " or "Published previous step: ") .. ns.QuestTitle(quest.previousQuest)
-            if quest.prerequisiteSource then lines[#lines + 1] = quest.prerequisiteSource end
+        if quest.ends and quest.ends[1] and quest.ends[1].name then lines[#lines + 1] = "Return to " .. quest.ends[1].name end
+        if quest.objectiveAlternatives then lines[#lines + 1] = "The guide chooses one of several locations per objective." end
+        if quest.objectiveLocationsIncomplete then lines[#lines + 1] = "Some objective locations are missing. Check the quest tracker for markers." end
+        if quest.prerequisiteSource then lines[#lines + 1] = quest.prerequisiteSource end
+        if not ns.active[id] and not (quest.starts and quest.starts[1]) and not ns.NPCPickupPoint(id)
+            and not ns.QuestStartNote(id) and not ns.QuestItemDungeon(id) then
+            lines[#lines + 1] = "The source has no quest-giver coordinates for this quest. A map marker or an NPC encounter can add a destination."
         end
-        if quest.prerequisiteAny then
-            local titles = {}; for _, previous in ipairs(quest.prerequisiteAny) do titles[#titles + 1] = ns.QuestTitle(previous) end
-            lines[#lines + 1] = "Finish one published prerequisite variant: " .. table.concat(titles, " / ")
-        end
-        if quest.prerequisiteAll then
-            local titles = {}; for _, previous in ipairs(quest.prerequisiteAll) do titles[#titles + 1] = ns.QuestTitle(previous) end
-            lines[#lines + 1] = "Finish all prerequisites: " .. table.concat(titles, ", ")
-        end
-        lines[#lines + 1] = ""
-        lines[#lines + 1] = quest.starts and "Published map points come from the captured Forever sources and marked fallbacks. Check them against this beta build."
-            or "The source has no quest-giver coordinates for this quest. A client marker or an NPC encounter can add a map destination."
-    else lines[#lines + 1] = "This quest is not in the imported catalogue yet. Live party quest data is still available." end
-    lines[#lines + 1] = "History and known requirements guide suggestions; the quest giver confirms pickup availability."
-    ns.questDetails.title:SetText(ns.QuestTitle(id))
-    ns.questDetails.body:SetText(table.concat(lines, "\n\n"))
-    ns.questDetails:SetHeight(math.min(700, math.max(330, ns.questDetails.body:GetStringHeight() + 96)))
-    ns.questDetails:Show()
+    else
+        lines[#lines + 1] = "This quest is missing from the catalogue. Check the quest log for details."
+    end
+    window.body:SetText(table.concat(lines, "\n\n"))
+    window.content:SetHeight(math.max(365, y + window.body:GetStringHeight() + 12))
+end
+
+function ns.RefreshQuestDetails()
+    local window = ns.questDetails
+    if not window or not window:IsShown() then return end
+    if ns.RouteInCombat() then window.refreshPending = true; return end
+    window.refreshPending = nil
+    -- Refresh in place. Do not steal focus or reset the scroll position.
+    drawQuestDetails(window, window.questID)
+end
+
+function ns.ShowQuestDetails(id, navigating)
+    if ns.RouteInCombat() then return false end
+    local window = ns.questDetails or createQuestDetails()
+    ns.questDetails = window
+    if not navigating or not window.history then window.history = {} end
+    drawQuestDetails(window, id)
+    window.scroll:SetVerticalScroll(0)
+    window:Show()
+    window:Raise()
+    return true
 end
